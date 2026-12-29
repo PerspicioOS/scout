@@ -23,7 +23,7 @@ cache não era lido), corrigido antes da entrega.
 
 ## Testes
 
-- **`ctest`: 10 de 10**, também na construção do pacote. O teste de arquivos passou de 11 para 32 casos, mais
+- **`ctest`: 10 de 10**, também na construção do pacote, aqui e no GitHub Actions. O teste de arquivos passou de 11 para 32 casos, mais
   a medição opcional: etapas, criação, renomeação, movimentação, exclusão, permissões, limites, exclusões, caches,
   atalhos, montagens, configuração, Baloo com regras e cancelamento. Um deles faz 60 rodadas de mudanças ao acaso com
   cancelamentos no meio e compara com uma leitura do zero.
@@ -110,4 +110,4 @@ O PSS divide as bibliotecas entre os programas que as usam e varia com o que mai
 - Um servidor de rede de verdade fora do ar: as montagens foram testadas com tabelas simuladas.
 - O Baloo durante a primeira indexação: testado com um índice simulado; o real já estava ocioso ao ser consultado.
 - Memória com o Baloo ativo.
-- A construção no GitHub Actions e leitores de tela.
+- Leitores de tela.
