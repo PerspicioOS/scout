@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Scout
+GenericName=Search
+GenericName[pt_BR]=Busca
+Comment=Universal search for Perspicio OS
+Comment[pt_BR]=Busca universal do Perspicio OS
+Exec=scout
+TryExec=scout
+Icon=scout
+Terminal=false
+StartupNotify=false
+Categories=Utility;
+Keywords=search;find;files;folders;launcher;busca;buscar;pesquisa;procurar;arquivos;pastas;

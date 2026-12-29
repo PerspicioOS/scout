@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Scout
+Comment=Universal search for Perspicio OS
+Comment[pt_BR]=Busca universal do Perspicio OS
+Exec=scout --background
+TryExec=scout
+Icon=scout
+Terminal=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

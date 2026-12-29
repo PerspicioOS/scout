@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Perspicio OS
+#pragma once
+
+#include <QList>
+#include <QObject>
+#include <QStringList>
+
+struct SearchQuery {
+    QString text;         // como foi digitada, sem espaços nas pontas
+    QStringList words;    // normalizada: sem acentos e em minúsculas
+};
+
+struct SearchResult {
+    QString key;         // identidade estável do item, única entre todos os provedores ("app:fine.desktop")
+    QString provider;    // preenchido pelo mecanismo
+    QString title;
+    QString subtitle;
+    QString icon;        // nome no tema de ícones ou caminho absoluto de uma imagem
+    QString target;      // só o provedor entende: identificador .desktop, caminho, expressão...
+    int score = 0;       // de 1 a cerca de 120; veja docs/PROVEDORES.md
+
+    bool operator==(const SearchResult &o) const
+    {
+        return key == o.key && provider == o.provider && title == o.title && subtitle == o.subtitle
+            && icon == o.icon && target == o.target && score == o.score;
+    }
+};
+
+// Uma fonte de resultados. O mecanismo não conhece nenhum provedor em particular: para integrar outro
+// aplicativo basta implementar esta classe e registrá-la em Scout. Guia: docs/PROVEDORES.md.
+//
+// Regras: tudo aqui é chamado na linha da interface e deve voltar na hora. Trabalho demorado vai para
+// outra linha, e o resultado volta pelo sinal found(), emitido na linha da interface.
+class SearchProvider : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+
+    virtual QString id() const = 0;
+    // Espera depois da última tecla, em ms. 0 = responde dentro do próprio search()
+    virtual int delay() const { return 0; }
+    // Tamanho mínimo da pesquisa, em caracteres
+    virtual int minimumLength() const { return 1; }
+    // Máximo de resultados deste provedor na lista
+    virtual int limit() const { return 8; }
+
+    virtual void search(const SearchQuery &query, quint64 ticket) = 0;
+    // A pesquisa em andamento perdeu a validade
+    virtual void cancel() {}
+    // Abre um resultado que este provedor criou
+    virtual void activate(const SearchResult &result) = 0;
+
+    virtual void prepare() {}    // a janela vai aparecer
+    virtual void release() {}    // a janela fechou faz algum tempo: devolva a memória
+
+signals:
+    // Conjunto completo até agora (substitui o anterior), com o ticket recebido em search()
+    // partial = nem tudo foi visto (limites, índice incompleto): a barra avisa, em vez de afirmar que não há.
+    // Com finished = false, a busca continua, e uma resposta melhor ainda pode chegar.
+    void found(quint64 ticket, const QList<SearchResult> &results, bool finished, bool partial = false);
+    void failed(const QString &title, const QString &reason);
+};

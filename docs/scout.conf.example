@@ -1,0 +1,22 @@
+# Scout: pastas da busca de arquivos
+#
+# Copie para ~/.config/scout/scout.conf (para um usuário) ou /etc/xdg/scout/scout.conf (para todos; os
+# dois são somados). Vale a partir da próxima vez que a barra abrir. O Scout só lê este arquivo.
+#
+# As chaves podem ser repetidas, uma por linha. "~" e "$HOME" são a pasta pessoal.
+
+[Files]
+
+# Pasta a mais para pesquisar, além da pasta pessoal e das pastas padrão (Documentos, Imagens...)
+#Include=/mnt/dados
+
+# Pasta que não deve aparecer, com tudo o que há dentro
+#Exclude=~/Documentos/Privado
+
+# Sem barra, é um nome, em qualquer lugar. Aceita * e ?, e diferencia maiúsculas
+#Exclude=build
+#Exclude=*.iso
+
+# Entre duas pastas, vale a regra mais específica. Só a pasta Trabalho, por exemplo:
+#Exclude=~
+#Include=~/Trabalho

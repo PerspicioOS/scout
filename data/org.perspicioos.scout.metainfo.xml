@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026 Perspicio OS -->
+<component type="desktop-application">
+  <id>org.perspicioos.scout</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Scout</name>
+  <summary>Universal search for Perspicio OS</summary>
+  <summary xml:lang="pt-BR">Busca universal do Perspicio OS</summary>
+  <developer id="org.perspicioos">
+    <name>Perspicio OS</name>
+  </developer>
+  <description>
+    <p>Scout finds applications, files and folders from a floating search bar opened with Meta+Space, with the Liquid Glass look of Perspicio OS.</p>
+    <p xml:lang="pt-BR">O Scout encontra aplicativos, arquivos e pastas numa barra flutuante aberta com Meta+Espaço, com o visual Liquid Glass do Perspicio OS.</p>
+    <ul>
+      <li>Results as you type, ignoring accents and letter case</li>
+      <li xml:lang="pt-BR">Resultados enquanto se digita, sem diferenciar acentos nem maiúsculas</li>
+      <li>Opens everything with the default applications of the system</li>
+      <li xml:lang="pt-BR">Abre tudo nos programas padrão do sistema</li>
+      <li>Uses the Baloo index when it is enabled</li>
+      <li xml:lang="pt-BR">Usa o índice do Baloo quando ele está ativo</li>
+      <li>No telemetry, no history, works offline</li>
+      <li xml:lang="pt-BR">Sem telemetria, sem histórico, funciona sem internet</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">scout.desktop</launchable>
+  <url type="homepage">https://github.com/PerspicioOS/scout</url>
+  <url type="vcs-browser">https://github.com/PerspicioOS/scout</url>
+  <provides>
+    <binary>scout</binary>
+    <dbus type="user">org.perspicioos.Scout</dbus>
+  </provides>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.1" date="2026-12-29">
+      <description>
+        <p>More reliable file search: changed files are noticed, excluded folders are respected and incomplete searches say so.</p>
+        <p xml:lang="pt-BR">Busca de arquivos mais confiável: percebe arquivos alterados, respeita pastas excluídas e avisa quando a pesquisa é incompleta.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-29">
+      <description>
+        <p>First version.</p>
+        <p xml:lang="pt-BR">Primeira versão.</p>
+      </description>
+    </release>
+  </releases>
+</component>

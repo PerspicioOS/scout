@@ -1,0 +1,25 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Serviço org.perspicioos.Scout, objeto /Scout, no barramento da sessão -->
+<node>
+  <interface name="org.perspicioos.Scout">
+    <!-- Abre a barra de pesquisa -->
+    <method name="show"/>
+    <!-- Fecha a barra e limpa a pesquisa -->
+    <method name="hide"/>
+    <method name="toggle"/>
+    <!-- Abre a barra com um texto já pesquisado (até 256 caracteres) -->
+    <method name="search">
+      <arg name="text" type="s" direction="in"/>
+    </method>
+    <method name="isVisible">
+      <arg type="b" direction="out"/>
+    </method>
+    <!-- Encerra o processo desta sessão -->
+    <method name="quit"/>
+    <signal name="visibleChanged">
+      <arg name="visible" type="b"/>
+    </signal>
+  </interface>
+</node>

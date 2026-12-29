@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Perspicio OS
+//
+// A janela de verdade, sem tela: teclado, seleção, altura e D-Bus. O que depende do KWin (foco, desfoque,
+// atalho global, monitores) está em tests/integration.
+#include "app/iconprovider.h"
+#include "app/scout.h"
+#include "app/windowshadow.h"
+#include "search/searchengine.h"
+
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QQmlExtensionPlugin>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+
+Q_IMPORT_QML_PLUGIN(ScoutPlugin)
+
+static QStringList warnings;
+static QtMessageHandler previousHandler;
+
+class Letters : public SearchProvider
+{
+    Q_OBJECT
+public:
+    explicit Letters(int delay) : m_delay(delay) {}
+    QString id() const override { return u"letras"_s + QString::number(m_delay); }
+    int delay() const override { return m_delay; }
+    int limit() const override { return 20; }
+    void search(const SearchQuery &query, quint64 ticket) override
+    {
+        QList<SearchResult> results;
+        // "m" = muitos; "d..." só o demorado responde; "n" = nada
+        const bool mine = query.text.startsWith(u'd') == (m_delay > 0);
+        for (int i = 0; mine && query.text != u"n"_s && i < (query.text == u"m"_s ? 20 : 3); ++i)
+            results.append({u"%1%2"_s.arg(query.text).arg(i), {}, u"%1 <b>%2</b>"_s.arg(query.text).arg(i), u"Teste"_s,
+                            u"folder"_s, u"%1%2"_s.arg(query.text).arg(i), 50 - i});
+        // "p" = parcial com resultados; "q" = parcial e vazio, ainda procurando
+        if (query.text == u"q"_s)
+            results.clear();
+        last = ticket;
+        emit found(ticket, results, query.text != u"q"_s, query.text == u"p"_s || query.text == u"q"_s);
+    }
+    quint64 last = 0;
+    void activate(const SearchResult &result) override { opened.append(result.target); }
+    static inline QStringList opened;
+
+private:
+    int m_delay;
+};
+
+class TestWindow : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<Scout> scout;
+    QQuickWindow *window = nullptr;
+    QQuickItem *field = nullptr;
+
+    void open()
+    {
+        scout->show();
+        QTRY_VERIFY(scout->window() && scout->window()->isVisible());
+        window = scout->window();
+        field = window->findChild<QQuickItem *>(u"searchField"_s);
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+    }
+    void type(const QString &text)
+    {
+        for (const QChar c : text)
+            QTest::keyClick(window, c.toLatin1());
+    }
+    void key(Qt::Key code) { QTest::keyClick(window, code); }
+
+private slots:
+    void initTestCase()
+    {
+        previousHandler = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &text) {
+            if (text.contains(".qml"_L1))
+                warnings.append(text);
+            previousHandler(type, context, text);
+        });
+        QQuickStyle::setStyle(u"Basic"_s);
+    }
+
+    void init()
+    {
+        Letters::opened.clear();
+        auto engine = std::make_unique<SearchEngine>();
+        engine->addProvider(std::make_unique<Letters>(0));
+        engine->addProvider(std::make_unique<Letters>(30));
+        scout = std::make_unique<Scout>(std::move(engine));
+        open();
+    }
+    void cleanup() { scout.reset(); }
+
+    void appearance()
+    {
+        QCOMPARE(window->width(), 680);
+        QCOMPARE(window->height(), 62);
+        QCOMPARE(field->property("placeholderText").toString(), u"Buscar no Scout..."_s);
+        QVERIFY(window->flags() & Qt::FramelessWindowHint);
+    }
+
+    void growsAndShrinks()
+    {
+        type(u"a"_s);
+        QCOMPARE(scout->results()->count(), 3);
+        QTRY_COMPARE(window->height(), 62 + 3 * 54 + 13);
+        field->setProperty("text", u"n"_s);
+        QTRY_COMPARE(window->height(), 62 + 72);
+        QVERIFY(window->findChild<QQuickItem *>(u"emptyState"_s)->isVisible());
+        field->setProperty("text", QString());
+        QTRY_COMPARE(window->height(), 62);
+    }
+
+    void partialIsShown()
+    {
+        auto *coverage = window->findChild<QQuickItem *>(u"coverage"_s);
+        auto *empty = window->findChild<QQuickItem *>(u"emptyState"_s);
+        QVERIFY(coverage && empty);
+        type(u"a"_s);
+        QTRY_VERIFY(!scout->searching());
+        QVERIFY(!coverage->isVisible());
+        const qreal width = field->width();
+        field->setProperty("text", u"p"_s);
+        QTRY_VERIFY(!scout->searching());
+        QVERIFY(scout->partial());
+        QVERIFY(coverage->isVisible());
+        QCOMPARE(coverage->property("text").toString(), u"Resultados parciais"_s);
+        QTRY_COMPARE(window->height(), 62 + 3 * 54 + 13);    // o aviso não muda o tamanho da barra
+        QVERIFY(field->x() + field->width() <= coverage->x());
+        // Vazio e parcial nunca é "Nenhum resultado"
+        field->setProperty("text", u"q"_s);
+        QTRY_VERIFY(empty->isVisible());
+        QVERIFY(!coverage->isVisible());
+        QVERIFY(empty->property("message").toString().startsWith(u"Nada encontrado ainda"_s));
+        field->setProperty("text", u"n"_s);
+        QTRY_VERIFY(!scout->searching());
+        QTRY_COMPARE(empty->property("message").toString(), u"Nenhum resultado"_s);
+        field->setProperty("text", u"a"_s);
+        QTRY_VERIFY(!scout->searching());
+        QVERIFY(!coverage->isVisible());
+        QCOMPARE(field->width(), width);
+    }
+
+    void longListsScroll()
+    {
+        type(u"m"_s);
+        QCOMPARE(scout->results()->count(), 20);
+        auto *list = window->findChild<QQuickItem *>(u"resultsList"_s);
+        QTRY_VERIFY(window->height() > 300);
+        QTest::qWait(250);
+        QVERIFY(window->height() <= scout->maximumHeight());
+        for (int i = 0; i < 19; ++i)
+            key(Qt::Key_Down);
+        QCOMPARE(scout->results()->currentIndex(), 19);
+        QTRY_VERIFY(list->property("contentY").toReal() > 0);
+        key(Qt::Key_PageUp);
+        QVERIFY(scout->results()->currentIndex() < 15);
+    }
+
+    void enterOpensTheSelected()
+    {
+        type(u"a"_s);
+        key(Qt::Key_Down);
+        key(Qt::Key_Down);
+        key(Qt::Key_Up);
+        key(Qt::Key_Return);
+        QCOMPARE(Letters::opened, QStringList{u"a1"_s});
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(!scout->isVisible());
+    }
+
+    void enterBeforeTheAnswer()
+    {
+        type(u"d"_s);
+        QCOMPARE(scout->results()->count(), 0);
+        key(Qt::Key_Return);
+        QVERIFY(Letters::opened.isEmpty());
+        QTRY_COMPARE(Letters::opened, QStringList{u"d0"_s});
+        QTRY_VERIFY(!window->isVisible());
+    }
+
+    void enterWithNothing()
+    {
+        key(Qt::Key_Return);
+        type(u"n"_s);
+        QTest::qWait(60);
+        key(Qt::Key_Return);
+        QTest::qWait(30);
+        QVERIFY(Letters::opened.isEmpty());
+        QVERIFY(window->isVisible());
+    }
+
+    void escapeClosesAndClears()
+    {
+        type(u"abc"_s);
+        QCOMPARE(scout->query(), u"abc"_s);
+        key(Qt::Key_Escape);
+        QVERIFY(!window->isVisible());
+        QCOMPARE(scout->query(), QString());
+        QCOMPARE(scout->results()->count(), 0);
+        QCOMPARE(field->property("text").toString(), QString());
+        open();
+        QCOMPARE(window->height(), 62);
+        QCOMPARE(field->property("text").toString(), QString());
+    }
+
+    void clickOpens()
+    {
+        type(u"a"_s);
+        QTRY_COMPARE(window->height(), 62 + 3 * 54 + 13);
+        QTest::mouseClick(window, Qt::LeftButton, {}, {300, 62 + 7 + 54 * 2 + 20});
+        QTRY_COMPARE(Letters::opened, QStringList{u"a2"_s});
+    }
+
+    void toggleBeforeItAppears()
+    {
+        scout->hide();
+        scout->toggle();
+        scout->toggle();
+        QTest::qWait(250);
+        QVERIFY(!window->isVisible());
+    }
+
+    void dbus()
+    {
+        QVERIFY(scout->registerObject());
+        QVERIFY(scout->registerService());
+        // Chamadas por outra conexão, como as de outro programa
+        auto other = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"outro"_s);
+        const auto call = [&](const QString &method, const QVariantList &arguments = {}) {
+            auto message = QDBusMessage::createMethodCall(u"org.perspicioos.Scout"_s, u"/Scout"_s, u"org.perspicioos.Scout"_s, method);
+            message.setArguments(arguments);
+            auto pending = other.asyncCall(message);
+            while (!pending.isFinished())
+                QTest::qWait(5);
+            return pending.reply();
+        };
+        QCOMPARE(call(u"isVisible"_s).arguments().value(0).toBool(), true);
+        call(u"hide"_s);
+        QVERIFY(!scout->isVisible());
+        call(u"search"_s, {u"abc"_s});
+        QTRY_VERIFY(window->isVisible());
+        QTRY_COMPARE(field->property("text").toString(), u"abc"_s);
+        QCOMPARE(scout->results()->count(), 3);
+        call(u"toggle"_s);
+        QVERIFY(!scout->isVisible());
+        // O que é interno não aparece no barramento
+        QCOMPARE(call(u"activate"_s, {0}).type(), QDBusMessage::ErrorMessage);
+        QDBusConnection::disconnectFromBus(u"outro"_s);
+        QDBusConnection::sessionBus().unregisterService(u"org.perspicioos.Scout"_s);
+        QDBusConnection::sessionBus().unregisterObject(u"/Scout"_s);
+    }
+
+    void icons()
+    {
+        IconProvider provider;
+        QSize size;
+        QVERIFY(!provider.requestPixmap(u"search/ff0000"_s, &size, {48, 48}).isNull());
+        QCOMPARE(size, QSize(48, 48));
+        QVERIFY(!provider.requestPixmap(u"theme/nao-existe-mesmo?revision=3"_s, &size, {32, 32}).isNull());
+        QVERIFY(!provider.requestPixmap(u"theme//etc/passwd"_s, &size, {32, 32}).isNull());
+        QVERIFY(!provider.requestPixmap(QString(), &size, {}).isNull());
+    }
+
+    void shadow()
+    {
+        const QImage image = WindowShadow::render(18, 28, 8);
+        QCOMPARE(image.width(), image.height());
+        const int middle = image.width() / 2;
+        QCOMPARE(qAlpha(image.pixel(middle, middle)), 0);    // o vidro não escurece
+        QCOMPARE(qAlpha(image.pixel(0, 0)), 0);
+        QVERIFY(qAlpha(image.pixel(middle, middle + 24)) > qAlpha(image.pixel(middle, middle - 24)));    // luz de cima
+    }
+
+    void cleanupTestCase() { QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(u'\n'))); }
+};
+
+QTEST_MAIN(TestWindow)
+#include "tst_window.moc"

@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@ --buildsystem=cmake+ninja
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DSCOUT_BUILD_TESTS=ON -DSCOUT_BALOO=ON $(SCOUT_CMAKE_FLAGS)
+
+# Testes automáticos sem tela, em D-Bus e pastas próprios (tests/isolated.sh)
+override_dh_auto_test:
+	dh_auto_test
+
+# Compressão que qualquer versão do dpkg lê, como nos outros pacotes do Perspicio OS
+override_dh_builddeb:
+	dh_builddeb -- -Zxz

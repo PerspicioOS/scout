@@ -1,0 +1,64 @@
+Source: scout
+Section: utils
+Priority: optional
+Maintainer: Perspicio OS <contato@perspicio.invalid>
+Build-Depends: debhelper-compat (= 13),
+               cmake (>= 3.21),
+               ninja-build,
+               dbus-daemon,
+               desktop-file-utils,
+               kf6-breeze-icon-theme,
+               libkf6baloo-dev (>= 6.6),
+               libkf6globalaccel-dev (>= 6.6),
+               libkf6kio-dev (>= 6.6),
+               libkf6service-dev (>= 6.6),
+               libkf6windowsystem-dev (>= 6.6),
+               qml6-module-org-kde-layershell,
+               qml6-module-perspicio-ui (>= 0.1.5),
+               qml6-module-qtqml,
+               qml6-module-qtquick,
+               qml6-module-qtquick-controls,
+               qml6-module-qtquick-layouts,
+               qml6-module-qtquick-templates,
+               qml6-module-qtquick-window,
+               qml6-module-qtqml-workerscript,
+               qt6-base-dev (>= 6.8),
+               qt6-declarative-dev (>= 6.8),
+               qt6-declarative-dev-tools (>= 6.8),
+               qt6-svg-plugins,
+               shared-mime-info
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/PerspicioOS/scout
+Vcs-Git: https://github.com/PerspicioOS/scout.git
+
+Package: scout
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends},
+         default-dbus-session-bus | dbus-session-bus,
+         qml6-module-org-kde-layershell (>= 6.3),
+         qml6-module-perspicio-ui (>= 0.1.5),
+         qml6-module-perspicio-ui (<< 0.2~),
+         qml6-module-qtqml,
+         qml6-module-qtqml-workerscript,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window,
+         qt6-svg-plugins,
+         qt6-wayland,
+         shared-mime-info
+Recommends: kwin-wayland (>= 4:6.3), fine
+Suggests: baloo6, perspicio-shell
+Description: busca universal do Perspicio OS
+ Barra de pesquisa flutuante com o visual Liquid Glass da Perspicio UI, aberta
+ com Meta+Espaço. Encontra aplicativos, arquivos e pastas enquanto se digita,
+ sem diferenciar acentos nem maiúsculas, e abre cada um no programa padrão do
+ sistema.
+ .
+ Usa o índice do Baloo quando ele está ativo; sem ele, lê os nomes da pasta
+ pessoal na hora, de forma limitada. Fica em segundo plano com pouca memória e
+ sem uso de processador.
+ .
+ Sem telemetria, sem histórico e sem internet.

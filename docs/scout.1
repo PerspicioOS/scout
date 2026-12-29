@@ -1,0 +1,61 @@
+.TH SCOUT 1 "dezembro de 2026" "Scout 0.1.1" "Perspicio OS"
+.SH NOME
+scout \- busca universal do Perspicio OS
+.SH SINOPSE
+.B scout
+[\fB\-\-toggle\fR | \fB\-\-hide\fR | \fB\-\-search\fR \fItexto\fR | \fB\-\-background\fR | \fB\-\-quit\fR | \fB\-\-help\fR | \fB\-\-version\fR]
+.SH DESCRIÇÃO
+Abre uma barra de pesquisa flutuante que encontra aplicativos, arquivos e pastas. O Scout fica em
+segundo plano durante a sessão, com uma única instância; o comando fala com ela por D\-Bus.
+.SH OPÇÕES
+.TP
+(sem opções)
+Abre a barra.
+.TP
+.B \-\-toggle
+Abre a barra ou, se estiver aberta, fecha.
+.TP
+.B \-\-hide
+Fecha a barra e limpa a pesquisa.
+.TP
+.BI \-\-search " texto"
+Abre a barra já com um texto pesquisado.
+.TP
+.B \-\-background
+Inicia em segundo plano, sem abrir a barra. É o que o início automático usa.
+.TP
+.B \-\-quit
+Encerra o Scout desta sessão.
+.TP
+.BR \-h ", " \-\-help
+Mostra a ajuda e sai.
+.TP
+.BR \-v ", " \-\-version
+Mostra a versão e sai.
+.SH TECLADO
+Meta+Espaço abre ou fecha. Setas, Page Up, Page Down e Tab escolhem; Enter abre; Esc fecha e limpa.
+A tecla Meta+Espaço pode ser trocada nas configurações de atalhos do sistema, no item Scout.
+.SH ARQUIVOS
+.TP
+.IR ~/.config/scout/scout.conf ", " /etc/xdg/scout/scout.conf
+Pastas da busca de arquivos, na seção [Files]:
+.BI Include= pasta
+acrescenta uma pasta, e
+.BI Exclude= pasta
+ou
+.BI Exclude= nome
+tira da busca. As chaves podem ser repetidas. O Scout só lê estes arquivos. Há um modelo em
+.IR /usr/share/doc/scout/scout.conf.example .
+.TP
+.I /etc/xdg/autostart/scout.desktop
+Início automático. Para desligar só para um usuário, copie\-o para
+.I ~/.config/autostart/
+e acrescente a linha Hidden=true.
+.SH AMBIENTE
+.TP
+.B SCOUT_BENCH
+Se definida, escreve na saída de erro os tempos de abertura e de resposta.
+.SH PRIVACIDADE
+O Scout não usa a internet, não coleta nada e não grava o que é pesquisado.
+.SH LICENÇA
+MIT.
