@@ -13,10 +13,16 @@ Um processo por sessão, com três camadas. A de cima conhece a de baixo, nunca 
  src/providers  ├─ CalculatorProvider ──── Calculation (analisador próprio)
                 ├─ ApplicationsProvider ── KService (KSycoca)
                 ├─ SettingsProvider ────── seções do PConfig
-                └─ FilesProvider ──────── linha de trabalho
-                                            ├─ PathRules + MountTable (o que pode ser visto)
-                                            ├─ scout-baloo.so (índice do Baloo, se ligado)
-                                            └─ LocalIndex (leitura limitada das pastas autorizadas)
+                ├─ PlacesProvider ──────── pastas padrão, favoritos do Fine, scout.conf
+                ├─ FilesProvider ──────── linha de trabalho
+                │                           ├─ PathRules + MountTable (o que pode ser visto)
+                │                           ├─ scout-baloo.so (índice do Baloo, se ligado)
+                │                           └─ LocalIndex (leitura limitada das pastas autorizadas)
+                ├─ ProcessProvider ─────── ProcessTable (/proc)           só com @processos
+                ├─ StoreProvider ───────── scout-store.so (catálogo)      só com @loja
+                └─ FiltersProvider ─────── a lista de filtros e os avisos  só com @
+
+                Opener ─ o único lugar que abre outros programas e confere o que eles aceitam
 ```
 
 ## O caminho de uma tecla
@@ -34,6 +40,23 @@ Dois cuidados com quem digita rápido:
   lá: Enter abre o que a pessoa estava vendo.
   Um palpite (`firm = false`) não tem esse direito: cede o lugar a uma resposta melhor.
 - **Enter antes da resposta** espera o primeiro resultado e o abre.
+
+## Filtros
+
+`Filters` ([`filters.cpp`](../src/search/filters.cpp)) é a única tabela de filtros e o único lugar que os interpreta.
+`Filters::parse()` separa o texto digitado em filtro e pesquisa:
+
+| Texto | Filtro | Pesquisa |
+|---|---|---|
+| `firefox`, `ana@loja.com`, `@fulano` | nenhum | o texto inteiro |
+| `@`, `@lo` | escolhendo | `lo` |
+| `@loja blender` | `loja` | `blender` |
+
+O mecanismo pergunta a cada provedor `serves(filtro)` e só chama os que respondem sim. Assim a loja e os processos não
+gastam nada numa pesquisa comum: não há leitura, linha de trabalho nem biblioteca carregada. Ao trocar de filtro, a
+pesquisa anterior é cancelada e a lista é esvaziada. Com um filtro, a lista de cada provedor vai até 24 itens.
+
+Escolher um filtro não abre nada: o resultado traz `completion`, e a barra põe esse texto no campo, com o cursor no fim.
 
 ## Relevância
 
@@ -61,6 +84,25 @@ escrita inteira. O mesmo item (mesma `key`) nunca aparece duas vezes.
 descendente escrito para isso: nada é executado, interpretado nem passado a outro processo. Há limite de 256
 caracteres e de 64 níveis. Os números são `long double`, que em PCs tem 64 bits de precisão (cerca de 19 algarismos);
 mostram-se 16. Por que não o motor da PCalc: [INTEGRACOES.md](INTEGRACOES.md).
+
+## Locais e terminal
+
+`PlacesProvider` lê as pastas uma vez, em outra linha, quando a barra vai abrir. A chave de um local é a mesma que o
+`FilesProvider` usa para aquela pasta, então ela aparece uma vez só, na melhor posição. Em `@terminal` os dois respondem,
+só com pastas, e o mecanismo troca a ação principal pela de terminal.
+
+## Processos
+
+`ProcessTable` lê `/proc` numa linha de trabalho: nome, uso de memória, hora de início e o aplicativo a que o processo
+pertence (pelo *cgroup* que o Plasma cria). São no máximo 8192 processos e 500 ms. A primeira resposta sai sem a CPU; meio
+segundo depois, os que estão na lista são lidos de novo, a CPU é calculada e os que terminaram somem. Não há terceira leitura
+nem relógio. Um PID reaproveitado por outro processo é reconhecido pela hora de início.
+
+## Loja
+
+O catálogo é um banco SQLite da PStore, aberto só para leitura pelo plugin `scout-store.so`. Cada consulta tem limite de
+itens e para no meio se a pessoa continuar digitando. Se a PStore trocar o arquivo, ele é reaberto. O banco é fechado junto
+com a liberação de memória, depois que a barra fecha; a biblioteca, uma vez carregada, continua mapeada.
 
 ## Arquivos
 
@@ -181,4 +223,4 @@ tudo funciona como antes.
 - **Abertura:** KIO (`ApplicationLauncherJob` e `OpenUrlJob`), com ativação do Wayland para o aplicativo novo
   receber o foco. A execução de arquivos é desligada.
 
-Nenhuma mudança foi necessária no perspicio-shell, no perspicio-core nem no PConfig. Para a PCalc há um patch opcional.
+O que cada aplicativo oferece, os patches opcionais e o padrão para integrar outros: [INTEGRACOES.md](INTEGRACOES.md).

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Perspicio OS
 #include "providers/opener.h"
 
+#include <KApplicationTrader>
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/CommandLauncherJob>
 #include <KIO/OpenUrlJob>
@@ -26,6 +27,14 @@ KService::Ptr installed(const QString &desktopName)
     if (service && QStandardPaths::findExecutable(QProcess::splitCommand(service->exec()).value(0)).isEmpty())
         service.reset();
     return service;
+}
+
+// Padrão de integração (docs/INTEGRACOES.md): o aplicativo declara na própria entrada .desktop o que aceita.
+// Sem a declaração, o Scout não tenta: uma versão antiga recusaria o argumento.
+bool declares(const QString &desktopName, const QString &capability)
+{
+    const KService::Ptr service = installed(desktopName);
+    return service && service->property<bool>(capability);
 }
 }
 
@@ -59,6 +68,16 @@ void Opener::openPath(const QString &path)
             emit failed(tr("Não foi possível abrir %1").arg(name), job->errorString());
     });
     job->start();
+}
+
+void Opener::revealPath(const QString &path)
+{
+    // Só se o Fine é o programa de pastas da pessoa: outro escolhido por ela continua valendo
+    const KService::Ptr preferred = KApplicationTrader::preferredService(u"inode/directory"_s);
+    if (preferred && preferred->desktopEntryName() == "fine"_L1 && declares(u"fine"_s, u"X-Perspicio-SelectFile"_s))
+        run(u"fine"_s, {"--select="_L1 + path});
+    else
+        openPath(QFileInfo(path).path());
 }
 
 void Opener::copy(const QString &text)
@@ -108,8 +127,49 @@ void Opener::openSettings(const QString &section)
 
 bool Opener::opensExpression() const
 {
-    const KService::Ptr service = installed(u"pcalc"_s);
-    return service && service->property<bool>(u"X-Perspicio-OpenExpression"_s);
+    return declares(u"pcalc"_s, u"X-Perspicio-OpenExpression"_s);
 }
 
 void Opener::openExpression(const QString &expression) { run(u"pcalc"_s, {"--expression="_L1 + expression}); }
+
+bool Opener::hasFiles() const { return bool(installed(u"fine"_s)); }
+
+static QString terminalOption()
+{
+    const KService::Ptr service = installed(u"vox"_s);
+    const QString option = service ? service->property<QString>(u"X-TerminalArgDir"_s) : QString();
+    return option.startsWith(u'-') ? option : QString();
+}
+
+bool Opener::hasTerminal() const { return !terminalOption().isEmpty(); }
+
+void Opener::openTerminal(const QString &folder)
+{
+    // A pasta vai inteira num argumento, sem interpretador: nada do nome dela pode virar um comando
+    const QString option = terminalOption();
+    run(u"vox"_s, option.endsWith(u'=') ? QStringList{option + folder} : QStringList{option, folder});
+}
+
+bool Opener::hasMonitor() const { return bool(installed(u"pulse"_s)); }
+
+bool Opener::showsProcess() const { return declares(u"pulse"_s, u"X-Perspicio-ShowProcess"_s); }
+
+void Opener::openProcess(int pid)
+{
+    run(u"pulse"_s, showsProcess() ? QStringList{"--process="_L1 + QString::number(pid)} : QStringList());
+}
+
+bool Opener::hasStore() const { return bool(installed(u"pstore"_s)); }
+
+bool Opener::showsStoreApp() const { return declares(u"pstore"_s, u"X-Perspicio-ShowApp"_s); }
+
+void Opener::openStore(const QString &app)
+{
+    run(u"pstore"_s, !app.isEmpty() && showsStoreApp() ? QStringList{"--app="_L1 + app} : QStringList());
+}
+
+QString Opener::placeHint(bool terminal)
+{
+    return terminal ? tr("Ctrl+Enter pasta · Ctrl+Shift+Enter terminal · Ctrl+C caminho")
+                    : tr("Ctrl+Enter abre a pasta · Ctrl+C copia o caminho");
+}

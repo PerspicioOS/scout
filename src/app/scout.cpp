@@ -7,8 +7,13 @@
 #include "providers/applicationsprovider.h"
 #include "providers/calculatorprovider.h"
 #include "providers/filesprovider.h"
+#include "providers/filtersprovider.h"
 #include "providers/opener.h"
+#include "providers/placesprovider.h"
+#include "providers/processprovider.h"
 #include "providers/settingsprovider.h"
+#include "providers/storeprovider.h"
+#include "search/filters.h"
 #include "search/searchengine.h"
 
 #include <KGlobalAccel>
@@ -48,7 +53,12 @@ std::unique_ptr<SearchEngine> Scout::defaultEngine()
     engine->addProvider(std::make_unique<CalculatorProvider>(opener));
     engine->addProvider(std::make_unique<ApplicationsProvider>(opener));
     engine->addProvider(std::make_unique<SettingsProvider>(opener));
+    engine->addProvider(std::make_unique<PlacesProvider>(opener));
     engine->addProvider(std::make_unique<FilesProvider>(opener));
+    // Só com os filtros deles: na pesquisa comum não são chamados
+    engine->addProvider(std::make_unique<ProcessProvider>(opener));
+    engine->addProvider(std::make_unique<StoreProvider>(opener));
+    engine->addProvider(std::make_unique<FiltersProvider>(opener));
     return engine;
 }
 
@@ -67,6 +77,7 @@ Scout::Scout(std::unique_ptr<SearchEngine> engine, QObject *parent)
     connect(m_engine.get(), &SearchEngine::searchingChanged, this, [this] {
         if (!m_engine->searching())
             m_acceptNext = false;
+        updateStoreOffer();
         emit searchingChanged();
     });
     connect(m_engine.get(), &SearchEngine::partialChanged, this, &Scout::partialChanged);
@@ -188,6 +199,7 @@ void Scout::setQuery(const QString &text)
     // A seleção volta ao primeiro antes de os resultados mudarem
     m_model.resetSelection();
     m_engine->setQuery(text);
+    updateStoreOffer();
     if (m_bench)
         bench("aplicativos", m_clock.nsecsElapsed());
     emit queryChanged();
@@ -198,6 +210,11 @@ void Scout::activate(int row)
     const SearchResult result = m_model.at(row);
     if (result.key.isEmpty() || !result.enabled)
         return;
+    if (!result.completion.isEmpty()) {
+        m_acceptNext = false;
+        emit completed(result.completion);
+        return;
+    }
     // Primeiro o pedido de abertura, com a janela ainda ativa: é ela que autoriza, no Wayland, o
     // aplicativo novo a receber o foco. A janela some na volta seguinte do laço de eventos.
     m_engine->activate(result);
@@ -216,6 +233,24 @@ void Scout::alternate()
         leave();
 }
 
+void Scout::terminal()
+{
+    if (m_engine->activateTerminal(m_model.at(m_model.currentIndex())))
+        leave();
+}
+
+// A pesquisa comum nunca consulta a loja. Quando ela não encontra nada, a barra oferece procurar lá.
+void Scout::updateStoreOffer()
+{
+    const SearchProvider *store = m_engine->provider(u"store"_s);
+    const bool offer = m_engine->filter().isEmpty() && !m_engine->searching() && m_engine->results().isEmpty()
+        && m_engine->query().size() >= 2 && store && store->serves(Filters::Store);
+    if (offer == m_storeOffer)
+        return;
+    m_storeOffer = offer;
+    emit storeOfferChanged();
+}
+
 bool Scout::copy()
 {
     const QString text = m_model.at(m_model.currentIndex()).copy;
@@ -232,6 +267,8 @@ void Scout::accept()
         activate(m_model.currentIndex());
     else if (m_engine->searching())
         m_acceptNext = true;    // digitou e apertou Enter antes de a resposta chegar
+    else if (m_storeOffer)
+        emit completed(u'@' + Filters::Store + u' ' + m_engine->query());
 }
 
 void Scout::warmUp()
@@ -329,6 +366,7 @@ void Scout::hide()
     // Nada do que foi digitado sobrevive ao fechamento
     m_model.resetSelection();
     m_engine->setQuery({});
+    updateStoreOffer();
     emit queryChanged();
     emit visibleChanged(false);
     m_trim.start();

@@ -1,3 +1,14 @@
+scout (0.3.0) unstable; urgency=medium
+
+  * Filtros opcionais com @: apps, arquivos, pastas, locais, config, loja,
+    processos, terminal e calc. Digitar so @ mostra a lista.
+  * Locais: pastas padrao, favoritos do Fine e pastas acrescentadas.
+  * Processos com PID, memoria e CPU, abertos no Pulse.
+  * Aplicativos do catalogo local da PStore, sem internet.
+  * Ctrl+Shift+Enter e @terminal abrem o Vox na pasta escolhida.
+
+ -- Perspicio OS <contato@perspicio.invalid>  Tue, 29 Dec 2026 22:00:00 -0300
+
 scout (0.2.0) unstable; urgency=medium
 
   * Contas na barra de pesquisa, com porcentagem, potencia e raiz; Enter copia

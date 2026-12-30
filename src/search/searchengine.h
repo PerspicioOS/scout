@@ -23,7 +23,8 @@ public:
     SearchProvider *provider(const QString &id) const;
 
     void setQuery(const QString &text);
-    QString query() const { return m_query.text; }
+    QString query() const { return m_typed; }                // como foi digitada, com o filtro
+    QString filter() const { return m_query.filter; }
     const QList<SearchResult> &results() const { return m_results; }
     bool searching() const { return m_searching; }
     // Algum provedor não conseguiu ver tudo nesta pesquisa
@@ -31,6 +32,7 @@ public:
 
     bool activate(const SearchResult &result);
     bool activateAlternate(const SearchResult &result);
+    bool activateTerminal(const SearchResult &result);
     void prepare();
     void release();
 
@@ -54,6 +56,7 @@ private:
     void publish();
 
     std::vector<std::unique_ptr<Source>> m_sources;
+    QString m_typed;
     SearchQuery m_query;
     QList<SearchResult> m_results;
     QString m_top;    // primeiro resultado imediato desta pesquisa

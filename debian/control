@@ -14,6 +14,7 @@ Build-Depends: debhelper-compat (= 13),
                libkf6kio-dev (>= 6.6),
                libkf6service-dev (>= 6.6),
                libkf6windowsystem-dev (>= 6.6),
+               libsqlite3-dev (>= 3.40),
                qml6-module-org-kde-layershell,
                qml6-module-perspicio-ui (>= 0.1.5),
                qml6-module-qtqml,
@@ -51,7 +52,7 @@ Depends: ${shlibs:Depends}, ${misc:Depends},
          qt6-wayland,
          shared-mime-info
 Recommends: kwin-wayland (>= 4:6.3), fine
-Suggests: baloo6, pcalc, pconfig, perspicio-shell
+Suggests: baloo6, pcalc, pconfig, perspicio-shell, pstore, pulse, vox
 Description: busca universal do Perspicio OS
  Barra de pesquisa flutuante com o visual Liquid Glass da Perspicio UI, aberta
  com Meta+Espaço. Encontra aplicativos, arquivos e pastas enquanto se digita,
@@ -59,7 +60,9 @@ Description: busca universal do Perspicio OS
  sistema.
  .
  Faz contas na própria barra e abre as configurações do sistema na seção certa
- do PConfig, quando ele está instalado.
+ do PConfig, quando ele está instalado. Com @, a pesquisa fica em um assunto só:
+ locais, processos (Pulse), aplicativos da loja (PStore) ou pastas para abrir no
+ terminal (Vox), entre outros. Cada integração só existe com o aplicativo dela.
  .
  Usa o índice do Baloo quando ele está ativo; sem ele, lê os nomes da pasta
  pessoal na hora, de forma limitada. Fica em segundo plano com pouca memória e

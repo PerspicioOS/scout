@@ -63,6 +63,10 @@ GlassWindow {
             outside.stop()
             catchers.active = false
         }
+        function onCompleted(text) {
+            field.text = text
+            field.cursorPosition = field.length
+        }
         function onCopied() { bar.copied = true; copyNotice.restart() }
         function onPartialChanged() { if (Scout.partial || !Scout.searching) bar.partial = Scout.partial }
         function onSearchingChanged() { if (!Scout.searching) bar.partial = Scout.partial }
@@ -124,7 +128,10 @@ GlassWindow {
             if (event.modifiers & Qt.ControlModifier) {
                 switch (event.key) {
                 case Qt.Key_Return:
-                case Qt.Key_Enter: Scout.alternate(); return
+                case Qt.Key_Enter:
+                    if (event.modifiers & Qt.ShiftModifier) Scout.terminal()
+                    else Scout.alternate()
+                    return
                 case Qt.Key_L: field.selectAll(); return
                 // Com texto selecionado, é a cópia comum do campo
                 case Qt.Key_C: event.accepted = field.selectedText === "" && Scout.copy(); return
@@ -214,8 +221,10 @@ GlassWindow {
         width: parent.width
         height: 71
         visible: bar.nothingFound
-        message: !Scout.partial ? qsTr("Nenhum resultado")
-                                : Scout.searching ? qsTr("Nada encontrado ainda, buscando mais…")
-                                                  : qsTr("Nada encontrado, mas nem todas as pastas foram lidas")
+        message: (!Scout.partial ? qsTr("Nenhum resultado")
+                                 : Scout.searching ? qsTr("Nada encontrado ainda, buscando mais…")
+                                                   : qsTr("Nada encontrado, mas nem todas as pastas foram lidas"))
+                 + (Scout.storeOffer ? qsTr(" · Enter procura na PStore") : "")
+        TapHandler { enabled: Scout.storeOffer; onTapped: Scout.accept() }
     }
 }

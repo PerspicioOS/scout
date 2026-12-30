@@ -9,7 +9,14 @@ bad() { echo "FALHA: $1"; code=1; }
 # Offline e sem telemetria: nenhuma classe de rede nem endereço da internet no programa
 grep -rnE 'QNetwork|QTcpSocket|QUdpSocket|QWebSocket|XMLHttpRequest|https?://' src qml && bad "código de rede"
 # Nada do que se digita vai para o disco
-grep -rnE 'QSettings|KConfig|QSaveFile|WriteOnly' src && bad "gravação em disco"
+grep -rnE 'QSettings|KConfig|QSaveFile|WriteOnly' src | grep -v '^src/providers/placesprovider.cpp:' && bad "gravação em disco"
+# Os favoritos do Fine são só lidos
+grep -nE 'setValue|remove\(|sync\(|QSaveFile|WriteOnly' src/providers/placesprovider.cpp && bad "gravação na configuração do Fine"
+# Dos processos, nunca os argumentos nem o ambiente (podem ter senhas), e nenhum sinal
+grep -rnE '"/?(cmdline|environ)"|SIGKILL|SIGTERM|setpriority' src/providers && bad "dados ou controle de processos"
+# Nenhum interpretador de comandos
+# (applicationsprovider só reconhece esses nomes no começo do Exec dos lançadores, para ignorá-los)
+grep -rnE '"(/bin/)?(sh|bash|dash)"|system\(|popen\(|pkexec|sudo' src | grep -v '^src/providers/applicationsprovider.cpp:.*wrappers{' && bad "interpretador de comandos"
 # Cores só do Theme da Perspicio UI
 grep -nE '"#[0-9A-Fa-f]{3,8}"|Qt\.rgba' qml/*.qml && bad "cor fora do Theme"
 for file in $(find src qml tests -name '*.cpp' -o -name '*.h' -o -name '*.qml' -o -name '*.py' -o -name '*.sh'); do

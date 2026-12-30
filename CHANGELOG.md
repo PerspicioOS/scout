@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.0 — 29/12/2026
+
+### Novo
+
+- **Filtros com `@`:** `@apps`, `@arquivos`, `@pastas`, `@locais`, `@config`, `@loja`, `@processos`, `@terminal` e
+  `@calc` limitam a pesquisa a um assunto. Só `@` mostra a lista, e Enter completa o campo. Sem `@` no começo, a
+  pesquisa é a de sempre.
+- **Locais:** pasta pessoal, Documentos, Downloads e as outras pastas padrão, os favoritos do Fine e as pastas
+  acrescentadas em `scout.conf`.
+- **Processos:** nome, PID, memória e CPU medida no momento. Enter abre o Pulse.
+- **PStore:** aplicativos do catálogo que a loja já tem no computador, sem internet. Uma pesquisa comum sem resultado
+  oferece procurar lá.
+- **Terminal:** `@terminal` procura pastas e abre o Vox nelas; **Ctrl+Shift+Enter** faz o mesmo com qualquer pasta, ou
+  com a pasta do arquivo selecionado.
+- Ctrl+Enter mostra o arquivo já selecionado no Fine, quando a versão dele aceitar.
+
+### Depende dos outros aplicativos
+
+- Selecionar o arquivo no Fine, o processo no Pulse e abrir a página do aplicativo na PStore precisam de versões novas
+  deles. As mudanças estão em `patches/`; até lá, o Scout abre a pasta, o Pulse e a PStore.
+
+### Para quem escreve provedores
+
+- Cada provedor diz a quais filtros responde e pode ter uma ação de terminal. O padrão para integrar um aplicativo está
+  em `docs/INTEGRACOES.md`.
+- O pacote passa a ter um plugin a mais, `scout-store.so`, carregado só com `@loja`.
+
 ## 0.2.0 — 29/12/2026
 
 ### Novo

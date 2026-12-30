@@ -31,10 +31,14 @@ public:
     int minimumLength() const override { return 2; }
     int limit() const override { return 16; }
 
+    // Também as pastas de "@terminal": é a mesma leitura, com outra ação
+    bool serves(const QString &filter) const override;
+
     void search(const SearchQuery &query, quint64 ticket) override;
     void cancel() override;
-    void activate(const SearchResult &result) override { open(result, false); }
-    void activateAlternate(const SearchResult &result) override { open(result, true); }
+    void activate(const SearchResult &result) override { open(result, Action::Open); }
+    void activateAlternate(const SearchResult &result) override { open(result, Action::Reveal); }
+    void activateTerminal(const SearchResult &result) override { open(result, Action::Terminal); }
     void prepare() override;
     void release() override;
 
@@ -58,11 +62,12 @@ private:
         void prepare();
         LocalIndex *index(const QByteArrayList &roots);
         void loadBackend();
-        QList<FileMatch> external(const QStringList &words, int limit, const std::atomic_bool &cancelled, bool *partial);
-        QList<SearchResult> describe(const QList<FileMatch> &matches, int limit) const;
+        QList<FileMatch> external(const QStringList &words, int limit, FileKind kind, const std::atomic_bool &cancelled, bool *partial);
+        QList<SearchResult> describe(const QList<FileMatch> &matches, int limit, FileKind kind, bool terminal) const;
     };
 
-    void open(const SearchResult &result, bool folder);    // folder = a pasta onde ele está
+    enum class Action { Open, Reveal, Terminal };    // abrir, mostrar na pasta dele, terminal
+    void open(const SearchResult &result, Action action);
 
     Opener *m_opener;
     std::shared_ptr<Worker> m_worker;

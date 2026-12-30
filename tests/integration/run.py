@@ -24,8 +24,9 @@ import time
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("build")
 parser.add_argument("--shots", help="grava fotos da tela nesta pasta")
-parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos", "integracoes", "vida"), help="só uma parte (podem rodar ao mesmo tempo)")
-parser.add_argument("--pcalc", help="testa também com esta PCalc, que aceita --expression (veja patches/)")
+parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos", "integracoes", "filtros", "alternado", "vida"), help="só uma parte (podem rodar ao mesmo tempo)")
+parser.add_argument("--pcalc", help="testa também com esta PCalc, 0.1.2 ou mais nova")
+parser.add_argument("--apps", help="pasta com fine/fine, pulse/pulse e pstore/pstore compilados com os patches de patches/")
 parser.add_argument("--baloo", help="testa também com este indexador (…/libexec/kf6/baloo_file)")
 options = parser.parse_args()
 if os.geteuid() == 0:
@@ -48,6 +49,8 @@ if "SCOUT_TEST_ROOT" not in os.environ:
         args += ["--part", options.part]
     if options.pcalc:
         args += ["--pcalc", os.path.abspath(options.pcalc)]
+    if options.apps:
+        args += ["--apps", os.path.abspath(options.apps)]
     if options.baloo:
         args += ["--baloo", os.path.abspath(options.baloo)]
     # Interrompido (Ctrl+C ou limite de tempo), o teste de dentro ainda fecha tudo o que abriu
@@ -78,7 +81,7 @@ META, SPACE, ESC, ENTER, UP, DOWN, F9 = 125, 57, 1, 28, 103, 108, 67
 KEYS = {" ": SPACE, **dict(zip("qwertyuiop", range(16, 26))), **dict(zip("asdfghjkl", range(30, 39))),
         **dict(zip("zxcvbnm", range(44, 51))), **dict(zip("1234567890", range(2, 12))),
         "*": 55, "-": 74, "+": 78, "/": 98, ",": 51, ".": 52, "=": 13}
-SHIFTED = {"%": 6, "^": 7, "(": 10, ")": 11}
+SHIFTED = {"@": 3, "%": 6, "^": 7, "(": 10, ")": 11}
 CTRL, SHIFT, KEY_C, KEY_L, KEY_V = 29, 42, 46, 38, 47
 
 os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = os.environ["DBUS_SESSION_BUS_ADDRESS"]
@@ -710,6 +713,10 @@ def integracoes():
         spin(0.5)
         check("divisão por zero: avisa, e Enter não faz nada", bar() is not None and visible())
         control(KEY_L)
+        type_text("@")
+        spin(0.4)
+        shot("13-filtros")
+        control(KEY_L)
         type_text("2+2")
         press(ENTER)
         wait(lambda: bar() is None)
@@ -766,6 +773,245 @@ def integracoes():
         with open(ROOT + "/scout.log") as file:
             problems = [line for line in file if ".qml" in line or "rror" in line or "arning" in line]
         check("nenhum aviso do QML", not problems, "".join(problems[:5]))
+    finally:
+        close()
+
+
+def close_programs(*programs):
+    for program in programs:
+        for pid, _ in command(program):
+            os.kill(pid, signal.SIGTERM)
+    wait(lambda: not any(command(program) for program in programs))
+
+
+def native_apps():
+    """Fine, Pulse e PStore de verdade: os instalados ou, com --apps, os compilados com os patches."""
+    os.remove(APPS + "/fine.desktop")
+    if options.apps:
+        for app, extra in (("fine", "MimeType=inode/directory;\nX-Perspicio-SelectFile=true\n"), ("pulse", "X-Perspicio-ShowProcess=true\n"),
+                           ("pstore", "X-Perspicio-ShowApp=true\n")):
+            entry(app, app, f"{options.apps}/{app}/{app}", f"Icon={app}\n" + extra)
+    subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def filtros():
+    """Filtros, locais, terminal, processos e loja, com os aplicativos nativos que houver."""
+    have = {app: bool(shutil.which(app)) or bool(options.apps and app != "vox") for app in ("fine", "pulse", "pstore", "vox")}
+    strange = "Obra $(touch x) 'nº 1' %f"
+    write(os.environ["XDG_CONFIG_HOME"] + "/user-dirs.dirs", 'XDG_DOCUMENTS_DIR="$HOME/Documentos"\nXDG_DOWNLOAD_DIR="$HOME/Downloads"\nXDG_PICTURES_DIR="$HOME/Imagens"\n')
+    os.makedirs(HOME + "/Downloads")
+    write(f"{HOME}/Documentos/{strange}/contrato final.txt")
+    for number in range(60):
+        write(f"{HOME}/Documentos/{strange}/anexo {number:02}.txt")
+    write(os.environ["XDG_CONFIG_HOME"] + "/Perspicio/Fine.conf", f"[favorites]\npaths={HOME}/Documentos/Or\\xe7\\x61mento\n")
+    native_apps()
+    desktop("--width", 1366, "--height", 768)
+    one, nothing = 62 + 54 + 13, 62 + 72
+
+    def leave():
+        press(ESC)
+        wait(lambda: bar() is None)
+
+    def look(text, label=None, pause=0.8):
+        meta_space()
+        wait(bar)
+        type_text(text)
+        spin(pause)
+        if label:
+            shot(label)
+        return size(bar())[1]
+
+    try:
+        # ---------- Escolher um filtro ----------
+        tall = look("@", "21-filtros")
+        check("só @ mostra os filtros", tall > 62 + 5 * 54, tall)
+        press(DOWN)
+        press(DOWN)
+        press(ENTER)
+        spin(0.5)
+        check("escolher um filtro mantém a barra aberta", visible() and bar())
+        shot("22-filtro-escolhido")
+        type_text("contrato")
+        spin(0.6)
+        check("e o campo fica pronto para digitar", size(bar())[1] == nothing, size(bar()))
+        control(30)
+        control(KEY_C)
+        spin(0.3)
+        leave()
+        check("com o texto do filtro completo", clipboard() == "@pastas contrato", clipboard())
+        check("@arquivos encontra só o arquivo", look("@arquivos contrato") == one, size(bar()))
+        leave()
+        check("@pastas encontra só a pasta", look("@pastas obra") == one, size(bar()))
+        leave()
+        check("um e-mail é uma pesquisa comum", look("ana@loja.com") == nothing, size(bar()))
+        leave()
+        check("@calc faz a conta", look("@calc 1250*3") == one)
+        press(ENTER)
+        wait(lambda: bar() is None)
+        check("e copia o resultado", clipboard() == "3750", clipboard())
+        check("@apps não mostra arquivos", look("@apps relatorio") == nothing, size(bar()))
+        leave()
+        # ---------- Locais ----------
+        look("@locais", "23-locais")
+        leave()
+        if have["fine"]:
+            check("@locais encontra Downloads", look("@locais downloads") == one, size(bar()))
+            press(ENTER)
+            check("e Enter abre no Fine", wait(lambda: command("fine")) and command("fine")[0][1] == [HOME + "/Downloads"], command("fine"))
+            wait(lambda: bar() is None)
+            close_programs("fine")
+            look("contrato")
+            device("down", CTRL, "key", ENTER, "up", CTRL)
+            path = f"{HOME}/Documentos/{strange}"
+            expected = [f"--select={path}/contrato final.txt"] if options.apps else [path]
+            check("Ctrl+Enter mostra o arquivo no Fine", wait(lambda: command("fine")) and command("fine")[0][1] == expected, command("fine"))
+            wait(lambda: next((w for w in windows() if w["app"] == "fine"), None), 10)
+            spin(1.5)
+            shot("24-fine")
+            close_programs("fine")
+        # ---------- Terminal ----------
+        if have["vox"]:
+            def shell_folder():
+                """A pasta do interpretador que o Vox abriu, pelo sistema."""
+                for pid, _ in command("vox"):
+                    for task in os.listdir(f"/proc/{pid}/task"):
+                        with open(f"/proc/{pid}/task/{task}/children") as file:
+                            for child in file.read().split():
+                                return os.readlink(f"/proc/{child}/cwd")
+                return None
+
+            look("@terminal", "25-terminal")
+            leave()
+            check("@terminal encontra pastas", look("@terminal obra") == one, size(bar()))
+            press(ENTER)
+            check("Enter abre o Vox com um argumento só", wait(lambda: command("vox")) and command("vox")[0][1] == [f"--working-directory={path}"], command("vox"))
+            check("e o terminal está na pasta, com espaços e símbolos", wait(lambda: shell_folder() == path, 10), shell_folder())
+            wait(lambda: next((w for w in windows() if w["app"] == "vox"), None), 10)
+            spin(1)
+            shot("26-vox")
+            check("nada do nome da pasta foi executado", not os.path.exists(path + "/x") and not os.path.exists(HOME + "/x"))
+            close_programs("vox")
+            look("relatorio")
+            device("down", CTRL, "down", SHIFT, "key", ENTER, "up", SHIFT, "up", CTRL)
+            check("Ctrl+Shift+Enter abre o Vox na pasta do arquivo", wait(lambda: shell_folder() == HOME + "/Documentos", 10), command("vox"))
+            check("e fecha a barra", wait(lambda: bar() is None))
+            close_programs("vox")
+        # ---------- Processos ----------
+        if have["pulse"]:
+            check("@processos encontra o próprio Scout", look("@processos scout", "27-processos", 1.4) >= one, size(bar()))
+            leave()
+            victim = start("sleep", "100")
+            check("e um processo pelo número", look(f"@processos {victim.pid}", None, 1.2) == one, size(bar()))
+            press(ENTER)
+            expected = [f"--process={victim.pid}"] if options.apps else []
+            check("Enter abre o Pulse", wait(lambda: command("pulse")) and command("pulse")[0][1] == expected, command("pulse"))
+            wait(lambda: next((w for w in windows() if w["app"] == "pulse"), None), 10)
+            spin(3.5)
+            shot("28-pulse")
+            close_programs("pulse")
+            look(f"@processos {victim.pid}", None, 1.2)
+            stop(victim)
+            press(ENTER)
+            spin(0.7)
+            check("um processo que terminou não abre nada", not command("pulse"), command("pulse"))
+            if bar():
+                leave()
+        # ---------- Loja ----------
+        if have["pstore"]:
+            check("sem o catálogo, a loja explica", look("@loja blender", "29-loja-sem-catalogo") == one, size(bar()))
+            press(ENTER)
+            check("e Enter abre a PStore", wait(lambda: command("pstore")) and command("pstore")[0][1] == [], command("pstore"))
+            catalog = os.environ["XDG_CACHE_HOME"] + "/Perspicio/PStore/catalog.db"
+            check("que cria o catálogo", wait(lambda: os.path.exists(catalog) and os.path.getsize(catalog), 40))
+            spin(1)
+            close_programs("pstore")
+            changed = os.stat(catalog).st_mtime_ns
+            found = look("@loja blender", "30-loja") >= one
+            check("com o catálogo, @loja encontra o aplicativo", found, size(bar()))
+            press(ENTER)
+            expected = ["--app=org.blender.blender"] if options.apps else []
+            check("Enter abre a PStore no aplicativo" if options.apps else "Enter abre a PStore", wait(lambda: command("pstore"))
+                  and (command("pstore")[0][1] == expected or options.apps and command("pstore")[0][1][0].startswith("--app=")), command("pstore"))
+            wait(lambda: next((w for w in windows() if w["app"] == "pstore"), None), 10)
+            spin(3)
+            shot("31-pstore")
+            if options.apps:
+                look("@loja inkscape")
+                press(ENTER)
+                wait(lambda: bar() is None)
+                spin(2)
+                shot("32-pstore-ja-aberta")
+                check("com a PStore aberta, a mesma janela muda", len(command("pstore")) == 1 and len([w for w in windows() if w["app"] == "pstore"]) == 1, command("pstore"))
+            close_programs("pstore")
+            print("catálogo alterado pela PStore depois de criado:", os.stat(catalog).st_mtime_ns != changed)
+            check("uma pesquisa comum não consulta a loja", look("inkscape", "33-oferta-da-loja") == nothing, size(bar()))
+            press(ENTER)
+            spin(0.8)
+            check("mas Enter leva a pesquisa para lá", visible() and size(bar())[1] >= one, size(bar()))
+            shot("34-oferta-aceita")
+            leave()
+        with open(ROOT + "/scout.log") as file:
+            # Os programas abertos escrevem no mesmo registro; as mensagens deles não contam
+            problems = [line for line in file if not re.search(r"qml/(PStore|Pulse|Fine|fine)/", line) and (".qml" in line or "rror" in line or "arning" in line)]
+        check("nenhum aviso do QML", not problems, "".join(problems[:5]))
+    finally:
+        close_programs("fine", "vox", "pulse", "pstore")
+        close()
+
+
+def alternado():
+    """100 ciclos alternando os filtros e provedores. Rode sozinha, com o computador parado."""
+    total = 100
+    for folder in range(400):
+        for item in range(50):
+            write(f"{HOME}/Documentos/Pasta {folder % 20}/{folder}/Arquivo {folder * 50 + item}.txt")
+    native_apps()
+    catalog = os.environ["XDG_CACHE_HOME"] + "/Perspicio/PStore/catalog.db"
+    if os.path.exists("/usr/libexec/pstore-backend"):
+        os.makedirs(os.path.dirname(catalog))
+        subprocess.call(["/usr/libexec/pstore-backend", "index", catalog, "pt_BR"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    desktop("--width", 1366, "--height", 768)
+    words = ["zebra", "@apps z", "arquivo", "@arquivos arquivo", "@pastas pasta", "@locais", "1250*3", "@calc 7*8", "@"]
+    words += ["@config som"] if shutil.which("pconfig") else []
+    words += ["@terminal pasta"] if shutil.which("vox") else []
+    words += ["@processos scout", "@processos"] if shutil.which("pulse") else []
+    words += ["@loja editor", "@loja blender"] if os.path.exists(catalog) else []
+    try:
+        spin(1)
+        print("medida: catálogo da loja neste teste:", f"{os.path.getsize(catalog) / 1048576:.1f} MiB" if os.path.exists(catalog) else "ausente")
+        print(f"medida: antes do primeiro uso: {memory(scout.pid):.1f} MiB PSS")
+        missed, busy = [], ticks(scout.pid)
+        for cycle in range(1, total + 1):
+            meta_space()
+            wait(bar)
+            word = words[cycle % len(words)]
+            type_text(word)
+            if not wait(lambda: (w := bar()) and w["h"] >= 62 + 54 + 13 and w["h"] != 62 + 72, 1.5):
+                missed.append((cycle, word, size(bar())))
+            spin(0.1)
+            if cycle % 20 == 0:
+                now = ticks(scout.pid)
+                print(f"medida: ciclo {cycle:3}, barra aberta: {memory(scout.pid):.1f} MiB PSS, "
+                      f"{(now - busy) * 1000 / os.sysconf('SC_CLK_TCK') / 20:.0f} ms de CPU por ciclo")
+                busy = now
+            press(ESC)
+            wait(lambda: bar() is None)
+        check("todos os ciclos mostraram resultados", not missed, missed)
+        spin(9)
+        print(f"medida: em repouso, depois dos {total} ciclos: {memory(scout.pid):.1f} MiB PSS")
+        before = ticks(scout.pid)
+        spin(8)
+        used = ticks(scout.pid) - before
+        print(f"medida: CPU em repouso: {used * 1000 / os.sysconf('SC_CLK_TCK') / 8:.1f} ms por segundo")
+        check("sem uso de CPU em repouso", used <= 1, used)
+        with open(f"/proc/{scout.pid}/maps") as file:
+            mapped = file.read()
+        check("o catálogo da loja não fica aberto em repouso", not any("catalog.db" in os.readlink(f"/proc/{scout.pid}/fd/{fd}")
+              for fd in os.listdir(f"/proc/{scout.pid}/fd") if os.path.lexists(f"/proc/{scout.pid}/fd/{fd}")))
+        print("medida: SQLite carregado depois de usar a loja:", "libsqlite3" in mapped)
+        with open(f"/proc/{scout.pid}/status") as file:
+            print("medida: linhas de execução em repouso:", re.search(r"Threads:\s+(\d+)", file.read()).group(1))
+        print("medida: descritores abertos em repouso:", len(os.listdir(f"/proc/{scout.pid}/fd")))
     finally:
         close()
 
@@ -846,7 +1092,8 @@ def shell():
 def baloo():
     """Pesquisa pelo índice do Baloo."""
     write(os.environ["XDG_CONFIG_HOME"] + "/baloofilerc", "[Basic Settings]\nIndexing-Enabled=true\n[General]\nonly basic indexing=true\n")
-    write(HOME + "/a/b/c/d/e/f/g/h/i/j/k/l/Fundão do poço.txt")    # a leitura própria não desce tanto
+    write(HOME + "/a/b/c/d/e/f/g/h/i/j/k/l/Fundão do poço.txt")
+    write(HOME + "/a/b/c/d/e/f/g/h/i/j/k/l/Fossa/fossa abissal.txt")    # a leitura própria não desce tanto
     desktop("--width", 1366, "--height", 768)
     indexer = start(options.baloo, stderr=subprocess.DEVNULL)
     try:
@@ -876,12 +1123,24 @@ def baloo():
         spin(0.8)
         check("a exclusão do scout.conf vale para o Baloo", size(bar()) == (680, 62 + 54 + 13), size(bar()))
         shot("11-baloo-regras")
+        press(ESC)
+        wait(lambda: bar() is None)
+        if os.path.exists(options.build + "/scout-store.so"):    # 0.3.0 em diante
+            # O arquivo e a pasta mais funda só estão no índice
+            for text, found in (("@pastas fossa", 62 + 54 + 13), ("@arquivos fossa", 62 + 54 + 13)):
+                meta_space()
+                wait(bar)
+                type_text(text)
+                spin(0.8)
+                check(f"{text}: só o tipo pedido, pelo índice", size(bar()) == (680, found), size(bar()))
+                press(ESC)
+                wait(lambda: bar() is None)
     finally:
         stop(indexer)
         close()
 
 
-parts = {"uso": uso, "medidas": medidas, "atalhos": atalhos, "monitores": monitores, "regras": regras, "ciclos": ciclos, "integracoes": integracoes, "vida": vida}
+parts = {"uso": uso, "medidas": medidas, "atalhos": atalhos, "monitores": monitores, "regras": regras, "ciclos": ciclos, "integracoes": integracoes, "filtros": filtros, "alternado": alternado, "vida": vida}
 if shutil.which("perspicio-shell"):
     parts["shell"] = shell
 if options.baloo:

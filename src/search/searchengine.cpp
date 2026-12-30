@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Perspicio OS
 #include "search/searchengine.h"
 
+#include "search/filters.h"
 #include "search/text.h"
 
 #include <QSet>
@@ -43,8 +44,11 @@ SearchProvider *SearchEngine::provider(const QString &id) const
 
 void SearchEngine::setQuery(const QString &text)
 {
-    SearchQuery query{text.trimmed(), Text::words(text)};
-    const bool same = query.words == m_query.words;
+    m_typed = text.trimmed();
+    const Filters::Parsed parsed = Filters::parse(m_typed);
+    SearchQuery query{parsed.text, Text::words(parsed.text), parsed.filter};
+    const bool sameFilter = query.filter == m_query.filter;
+    const bool same = sameFilter && query.words == m_query.words;
     m_query = std::move(query);
     if (same)
         return;
@@ -57,10 +61,14 @@ void SearchEngine::setQuery(const QString &text)
         source->timer->stop();
         provider->cancel();
         source->partial = false;
-        source->busy = !m_query.words.isEmpty() && m_query.text.size() >= provider->minimumLength();
-        if (!source->busy) {
+        source->busy = provider->serves(m_query.filter)
+            && (m_query.words.isEmpty() ? !m_query.filter.isEmpty() && provider->browses()
+                                        : m_query.text.size() >= provider->minimumLength());
+        if (!source->busy || !sameFilter)
             source->results.clear();
-        } else if (provider->delay() == 0) {
+        if (!source->busy)
+            continue;
+        if (provider->delay() == 0) {
             source->results.clear();
             provider->search(m_query, m_ticket);
         } else {
@@ -85,12 +93,17 @@ void SearchEngine::accept(Source &source, quint64 ticket, const QList<SearchResu
     if (finished || !results.isEmpty()) {
         source.results = results;
         const QString id = source.provider->id();
-        for (SearchResult &result : source.results)
+        for (SearchResult &result : source.results) {
             result.provider = id;
+            // Com este filtro, Enter abre o terminal (veja activate): a dica acompanha
+            if (result.terminal && m_query.filter == Filters::Terminal)
+                result.hint = tr("Enter terminal · Ctrl+Enter pasta · Ctrl+C caminho");
+        }
         std::stable_sort(source.results.begin(), source.results.end(),
                          [](const SearchResult &a, const SearchResult &b) { return a.score > b.score; });
-        if (source.results.size() > source.provider->limit())
-            source.results.resize(source.provider->limit());
+        const int limit = source.provider->limitFor(m_query.filter);
+        if (source.results.size() > limit)
+            source.results.resize(limit);
     }
     source.busy = !finished;
     source.partial = partial;
@@ -159,7 +172,11 @@ bool SearchEngine::activate(const SearchResult &result)
     SearchProvider *owner = provider(result.provider);
     if (!owner)
         return false;
-    owner->activate(result);
+    // Em "@terminal downloads", abrir é abrir o terminal
+    if (result.terminal && m_query.filter == Filters::Terminal)
+        owner->activateTerminal(result);
+    else
+        owner->activate(result);
     return true;
 }
 
@@ -169,6 +186,15 @@ bool SearchEngine::activateAlternate(const SearchResult &result)
     if (!owner || !result.alternate)
         return false;
     owner->activateAlternate(result);
+    return true;
+}
+
+bool SearchEngine::activateTerminal(const SearchResult &result)
+{
+    SearchProvider *owner = provider(result.provider);
+    if (!owner || !result.terminal)
+        return false;
+    owner->activateTerminal(result);
     return true;
 }
 

@@ -1,6 +1,6 @@
 # Scout — busca universal
 
-Busca oficial do **Perspicio OS** (versão 0.2.0): uma barra flutuante, aberta com **Meta + Espaço**, que
+Busca oficial do **Perspicio OS** (versão 0.3.0): uma barra flutuante, aberta com **Meta + Espaço**, que
 encontra aplicativos, arquivos, pastas e configurações e faz contas enquanto se digita.
 C++17, Qt 6, QML e Perspicio UI. Licença MIT.
 
@@ -10,12 +10,15 @@ C++17, Qt 6, QML e Perspicio UI. Licença MIT.
 
 ![Conta feita na barra](docs/images/conta.png)
 
+![Lista de filtros](docs/images/filtros.png)
+
 ## O que faz
 
 - **Aplicativos, arquivos e pastas** numa lista só, em tempo real e por relevância.
 - **Contas na própria barra:** `15% de 200`, `(10+5)*3`, `2^8`, `sqrt(144)`, `12,5+3,5`. Enter copia o resultado.
 - **Configurações do sistema:** `wifi`, `som`, `papel de parede` abrem a seção certa do PConfig, se ele estiver
   instalado.
+- **Filtros com `@`**, para procurar um assunto só: locais, processos, aplicativos da loja, pastas para o terminal...
 - **Não diferencia acentos nem maiúsculas:** `orcamento` encontra `Orçamento 2026.ods`.
 - **Abre no programa padrão:** pastas no Fine, quando ele é o padrão do sistema. Scripts e programas
   encontrados como arquivo nunca são executados.
@@ -33,7 +36,7 @@ Na pasta do Scout:
 
 ```sh
 ./build-deb.sh                          # instala as dependências de compilação e gera o .deb
-sudo apt install ../scout_0.2.0_amd64.deb
+sudo apt install ../scout_0.3.0_amd64.deb
 ```
 
 O Scout abre sozinho no próximo login. Para usar sem sair da sessão, rode `scout` uma vez.
@@ -62,6 +65,7 @@ Só compilar e testar, sem instalar: `./build.sh`. Com a integração num KWin d
 | ↑ ↓ Page Up Page Down Tab | escolher |
 | Enter ou clique | abrir; numa conta, copiar o resultado |
 | Ctrl + Enter | abrir a pasta onde o arquivo está; numa conta, abrir na PCalc (se ela aceitar) |
+| Ctrl + Shift + Enter | abrir o Vox na pasta, ou na pasta do arquivo |
 | Ctrl + C | copiar o caminho do arquivo ou o resultado; com texto selecionado, copiar o texto |
 | Ctrl + L | selecionar toda a pesquisa |
 | Esc | fechar e limpar |
@@ -80,8 +84,32 @@ atalho. Se a combinação já for de outro programa, o Scout não a toma.
 - O texto copiado não tem separador de milhares: `3750`.
 - Datas (`29/12/2026`, `2026-12-29`) e CPF não são tratados como conta: costumam ser nomes de arquivo.
 
-**Ctrl + Enter abre a conta na PCalc** só quando a PCalc instalada declara que aceita. A 0.1.1 ainda não aceita:
-[patch](patches/pcalc-0.1.1-abrir-expressao.patch) e [detalhes](docs/INTEGRACOES.md).
+**Ctrl + Enter abre a conta na PCalc**, da versão 0.1.2 em diante.
+
+## Filtros
+
+São opcionais: sem eles a pesquisa é a de sempre. Digite só `@` para ver a lista; Enter completa o campo.
+
+| Filtro | Exemplo | Mostra | Precisa de |
+|---|---|---|---|
+| `@apps` | `@apps firefox` | aplicativos instalados | |
+| `@arquivos` | `@arquivos contrato` | arquivos | |
+| `@pastas` | `@pastas projetos` | pastas | |
+| `@locais` | `@locais downloads` | pastas pessoais, favoritos do Fine e pastas acrescentadas | |
+| `@config` | `@config bluetooth` | configurações do sistema | PConfig |
+| `@loja` | `@loja blender` | aplicativos do catálogo da PStore | PStore |
+| `@processos` | `@processos firefox` | processos, por nome ou PID | Pulse |
+| `@terminal` | `@terminal documentos` | pastas; Enter abre o terminal nelas | Vox |
+| `@calc` | `@calc 1250*3` | contas | |
+
+- O filtro vale no começo do texto. Um e-mail ou um `@` no meio é uma pesquisa comum.
+- Sem o aplicativo, o filtro some da lista, e o resto continua igual.
+- **`@loja`** lê o catálogo que a PStore já tem no computador: não usa a internet nem instala nada. Numa pesquisa comum sem
+  resultado, Enter procura lá.
+- **`@processos`** só olha os processos na hora da pesquisa. Nunca lê os argumentos deles, que podem ter senhas, e não
+  encerra nada: isso é com o Pulse.
+- Selecionar o arquivo no Fine, o processo no Pulse e abrir a página do aplicativo na PStore dependem de versões novas
+  deles: veja [a lista](docs/INTEGRACOES.md#o-que-depende-de-versões-novas-dos-outros-aplicativos).
 
 ## Linha de comando e D-Bus
 
@@ -145,9 +173,10 @@ Sem o programa em segundo plano, Meta + Espaço não funciona; `scout` e o menu 
 ## Estrutura
 
 ```
-src/search     mecanismo: normalização, pontuação, junção dos resultados, modelo da lista
-src/providers  provedores: calculadora, configurações, aplicativos, arquivos e pastas; regras de pastas; leitura local; abertura
+src/search     mecanismo: filtros, normalização, pontuação, junção dos resultados, modelo da lista
+src/providers  provedores: calculadora, configurações, aplicativos, locais, arquivos e pastas, processos, loja; regras de pastas; leitura local; abertura
 src/baloo      plugin do Baloo, carregado só quando é preciso
+src/store      plugin do catálogo da PStore, carregado só com @loja
 src/png        leitor de ícones que evita carregar os outros codecs de imagem
 src/app        janela, atalho, D-Bus, sombra e ícones
 qml            interface (Perspicio UI)
@@ -158,7 +187,7 @@ patches        mudanças propostas para outros projetos
 ```
 
 - [Arquitetura](docs/ARQUITETURA.md)
-- [Integração com a PCalc e o PConfig](docs/INTEGRACOES.md)
+- [Integração com os outros aplicativos](docs/INTEGRACOES.md)
 - [Como criar um provedor](docs/PROVEDORES.md)
 - [Testes, medições e limitações](docs/RELATORIO.md)
 - [Mudanças](CHANGELOG.md)

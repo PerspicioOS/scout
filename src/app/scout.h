@@ -32,6 +32,7 @@ class Scout : public QObject
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
     Q_PROPERTY(bool partial READ partial NOTIFY partialChanged)
+    Q_PROPERTY(bool storeOffer READ storeOffer NOTIFY storeOfferChanged)
     Q_PROPERTY(ResultsModel *results READ results CONSTANT)
     Q_PROPERTY(int topMargin READ topMargin NOTIFY placed)
     Q_PROPERTY(int maximumWidth READ maximumWidth NOTIFY placed)
@@ -54,6 +55,7 @@ public:
     void setQuery(const QString &text);
     bool searching() const;
     bool partial() const;    // nem tudo pôde ser pesquisado
+    bool storeOffer() const { return m_storeOffer; }    // nada encontrado, e a PStore pode ter: Enter procura lá
     ResultsModel *results() { return &m_model; }
     int topMargin() const { return m_topMargin; }
     int maximumWidth() const { return m_maximumWidth; }
@@ -64,6 +66,7 @@ public:
     Q_INVOKABLE void accept();             // Enter: o selecionado, ou o primeiro que chegar
 
     Q_INVOKABLE void alternate();          // Ctrl+Enter: a segunda ação do selecionado
+    Q_INVOKABLE void terminal();           // Ctrl+Shift+Enter: o terminal na pasta do selecionado
     Q_INVOKABLE bool copy();               // Ctrl+C: falso = o selecionado não tem o que copiar
 
     // Logo depois da primeira abertura, enquanto a pessoa ainda não digitou
@@ -84,11 +87,13 @@ signals:
     void queryChanged();
     void searchingChanged();
     void partialChanged();
+    void storeOfferChanged();
     void placed();
     void iconRevisionChanged();
     // Para a janela: a barra acabou de aparecer
     void opened();
     void copied();
+    void completed(const QString &text);    // um filtro foi escolhido: o campo recebe o texto e o cursor vai para o fim
     Q_SCRIPTABLE void visibleChanged(bool visible);
 
 protected:
@@ -100,6 +105,7 @@ private:
     void place(const QScreen *screen);
     void trim();
     void leave();
+    void updateStoreOffer();
     void notify(const QString &title, const QString &reason);
 
     static Scout *s_instance;
@@ -120,5 +126,6 @@ private:
     bool m_shown = false;       // pedida ou na tela
     bool m_acceptNext = false;
     bool m_warm = false;
+    bool m_storeOffer = false;
     const bool m_bench;
 };

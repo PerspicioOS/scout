@@ -39,7 +39,8 @@ public:
     LocalIndex(const LocalIndex &) = delete;
     LocalIndex &operator=(const LocalIndex &) = delete;
 
-    Outcome search(const QStringList &words, int limit, const std::atomic_bool &cancelled, const Report &report);
+    Outcome search(const QStringList &words, int limit, const std::atomic_bool &cancelled, const Report &report,
+                   FileKind kind = FileKind::Any);
     // Mais uma etapa da mesma pesquisa
     Outcome resume(const std::atomic_bool &cancelled, const Report &report);
     // A próxima pesquisa confere a data das pastas já lidas
@@ -113,5 +114,6 @@ private:
     QStringList m_words;
     QByteArray m_probe;
     int m_limit = 0;
+    FileKind m_kind = FileKind::Any;
     std::vector<Hit> m_hits;
 };

@@ -1,8 +1,8 @@
 # Provedores
 
 Um provedor é uma fonte de resultados. O mecanismo não conhece nenhum em particular: outro aplicativo entra com uma
-classe nova e uma linha de registro. O Scout 0.2.0 tem quatro: calculadora, aplicativos, configurações e arquivos. O
-exemplo abaixo é um modelo, não um recurso pronto.
+classe nova e uma linha de registro. O Scout 0.3.0 tem oito: calculadora, aplicativos, configurações, locais, arquivos,
+processos, loja e a lista de filtros. O exemplo abaixo é um modelo, não um recurso pronto.
 
 ## O contrato
 
@@ -13,11 +13,14 @@ A classe base é [`SearchProvider`](../src/search/searchprovider.h).
 | `id()` | nome fixo e único |
 | `delay()` | espera após a última tecla, em ms; `0` responde dentro do próprio `search()` |
 | `minimumLength()` | caracteres necessários para começar |
-| `limit()` | máximo de resultados na lista (o total é 24) |
+| `limit()` | máximo de resultados na lista, sem filtro (o total é 24) |
+| `serves(filtro)` | a quais filtros responde; o vazio é a pesquisa comum. O padrão é só ela |
+| `browses()` | tem o que mostrar com o filtro sozinho, sem texto (como `@locais`) |
 | `search(query, ticket)` | pesquisa; responde com o sinal `found(ticket, resultados, terminou, parcial)` |
 | `cancel()` | a pesquisa em andamento perdeu a validade |
 | `activate(resultado)` | abre um resultado criado por ele |
 | `activateAlternate(resultado)` | Ctrl+Enter, nos resultados com `alternate = true` |
+| `activateTerminal(resultado)` | Ctrl+Shift+Enter, nos resultados com `terminal = true` |
 | `prepare()` / `release()` | a barra vai abrir / fechou faz tempo: devolva a memória |
 
 Além de título, subtítulo, ícone e pontos, um resultado pode ter:
@@ -27,6 +30,8 @@ Além de título, subtítulo, ícone e pontos, um resultado pode ter:
 | `hint` | ações disponíveis, mostradas à direita só na linha selecionada |
 | `copy` | o que Ctrl+C copia |
 | `alternate` | tem uma segunda ação |
+| `terminal` | é uma pasta, ou está numa, onde o terminal pode abrir |
+| `completion` | Enter põe este texto no campo, em vez de abrir algo |
 | `enabled = false` | só informa: Enter não faz nada e a barra continua aberta |
 | `firm = false` | palpite: cede o topo quando os provedores demorados respondem algo melhor |
 
@@ -79,6 +84,10 @@ public:
 };
 ```
 
+**Um filtro novo** é uma linha em [`filters.cpp`](../src/search/filters.cpp) (nome, descrição, ícone e o que pedir) e o
+`serves()` do provedor. A lista de `@`, o preenchimento do campo e a ativação seletiva vêm de graça. Se ele depender de um
+aplicativo, acrescente o aviso em `FiltersProvider` e faça `serves()` responder não quando o aplicativo faltar.
+
 O registro fica em `Scout::defaultEngine()`, em [`scout.cpp`](../src/app/scout.cpp):
 
 ```cpp
@@ -89,6 +98,7 @@ Inclua o arquivo no alvo `scoutsearch` do `CMakeLists.txt` e um teste em `tests/
 [`tst_engine.cpp`](../tests/tst_engine.cpp) mostra como testar com um provedor controlado. A interface não muda.
 
 Para abrir outro aplicativo com argumentos, acrescente um método ao `Opener`, como `openSettings()`: ele confere na
-entrada `.desktop` se o aplicativo aceita o pedido e o abre pelo KIO, sem interpretador de comandos.
+entrada `.desktop` se o aplicativo aceita o pedido e o abre pelo KIO, sem interpretador de comandos. O passo a passo está em
+[INTEGRACOES.md](INTEGRACOES.md#o-padrão-para-integrar-um-aplicativo).
 
-Se o provedor precisar de bibliotecas pesadas, faça como o Baloo: um plugin carregado na primeira pesquisa.
+Se o provedor precisar de bibliotecas pesadas, faça como o Baloo e a loja: um plugin carregado na primeira pesquisa.

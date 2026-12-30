@@ -40,6 +40,12 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-29">
+      <description>
+        <p>Optional @ filters, places, processes, PStore applications and folders opened in the terminal.</p>
+        <p xml:lang="pt-BR">Filtros opcionais com @, locais, processos, aplicativos da PStore e pastas abertas no terminal.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-29">
       <description>
         <p>Calculations in the search bar, system settings through PConfig and new keyboard shortcuts.</p>

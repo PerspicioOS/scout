@@ -3,6 +3,7 @@
 #include "providers/settingsprovider.h"
 
 #include "providers/opener.h"
+#include "search/filters.h"
 #include "search/text.h"
 
 #include <QIcon>
@@ -143,6 +144,11 @@ int SettingsProvider::score(const QStringList &words, const Entry &entry)
     return total / int(words.size());
 }
 
+bool SettingsProvider::serves(const QString &filter) const
+{
+    return filter.isEmpty() || (filter == Filters::Settings && m_opener->hasSettings());
+}
+
 void SettingsProvider::search(const SearchQuery &query, quint64 ticket)
 {
     // "configurações de som" e "ajustar o brilho": o que importa é o assunto
@@ -154,10 +160,13 @@ void SettingsProvider::search(const SearchQuery &query, quint64 ticket)
     subject.removeIf([](const QString &word) { return filler.contains(word); });
 
     QList<SearchResult> results;
-    if (!subject.isEmpty() && m_opener->hasSettings()) {
+    const bool browsing = query.words.isEmpty();    // "@config" sozinho mostra as seções
+    if ((browsing || !subject.isEmpty()) && m_opener->hasSettings()) {
         load();
         for (const Entry &entry : std::as_const(m_entries)) {
-            const int points = qMax(score(words, entry), score(subject, entry));
+            if (browsing && results.size() == qsizetype(std::size(Sections)))
+                break;
+            const int points = browsing ? Beginning : qMax(score(words, entry), score(subject, entry));
             if (points == 0)
                 continue;
             const auto same = [&entry](const SearchResult &o) { return o.title == entry.title; };
@@ -175,8 +184,8 @@ void SettingsProvider::search(const SearchQuery &query, quint64 ticket)
         }
         std::stable_sort(results.begin(), results.end(),
                          [](const SearchResult &a, const SearchResult &b) { return a.score > b.score; });
-        if (results.size() > limit())
-            results.resize(limit());
+        if (results.size() > limitFor(query.filter))
+            results.resize(limitFor(query.filter));
         for (SearchResult &result : results) {
             if (!QIcon::hasThemeIcon(result.icon))
                 result.icon = u"pconfig"_s;

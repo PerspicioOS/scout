@@ -68,6 +68,11 @@ public:
     struct Target { bool valid = false; bool folder = false; };
     // Confere tudo: o lugar, o destino dos atalhos, o tipo e a permissão de leitura
     Target check(const QString &path) const;
+    // Um lugar escolhido pela pessoa (favorito do Fine, Include): só a pasta, não o que há nela. Pode estar fora
+    // das pastas autorizadas, mas não num disco de rede nem no que foi excluído.
+    bool place(const QString &path) const;
+    const QByteArrayList &included() const { return m_included; }
+    static QString display(const QString &path);    // "~/Documentos"
     void forgetFolders() { m_opaque.clear(); }
 
 private:

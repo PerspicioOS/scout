@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Scout VERSION 0.2.0 LANGUAGES CXX
+project(Scout VERSION 0.3.0 LANGUAGES CXX
         DESCRIPTION "Universal search for Perspicio OS")
 
 set(CMAKE_CXX_STANDARD 17)
@@ -23,6 +23,7 @@ set(SCOUT_PLUGIN_DIR ${CMAKE_INSTALL_FULL_LIBDIR}/scout)
 # ---------- Mecanismo de busca e provedores (sem interface) ----------
 add_library(scoutsearch STATIC
     src/search/text.h src/search/text.cpp
+    src/search/filters.h src/search/filters.cpp
     src/search/searchprovider.h
     src/search/searchengine.h src/search/searchengine.cpp
     src/providers/opener.h src/providers/opener.cpp
@@ -35,6 +36,12 @@ add_library(scoutsearch STATIC
     src/providers/pathrules.h src/providers/pathrules.cpp
     src/providers/localindex.h src/providers/localindex.cpp
     src/providers/filesprovider.h src/providers/filesprovider.cpp
+    src/providers/filtersprovider.h src/providers/filtersprovider.cpp
+    src/providers/placesprovider.h src/providers/placesprovider.cpp
+    src/providers/processtable.h src/providers/processtable.cpp
+    src/providers/processprovider.h src/providers/processprovider.cpp
+    src/providers/storebackend.h
+    src/providers/storeprovider.h src/providers/storeprovider.cpp
 )
 target_include_directories(scoutsearch PUBLIC src)
 target_compile_definitions(scoutsearch PRIVATE SCOUT_PLUGIN_DIR="${SCOUT_PLUGIN_DIR}")
@@ -111,6 +118,15 @@ if(SCOUT_HAS_BALOO)
 else()
     message(STATUS "Scout: sem o Baloo (libkf6baloo-dev); a busca de arquivos lê a pasta pessoal")
 endif()
+
+# ---------- Catálogo da PStore: plugin carregado só na primeira pesquisa com @loja ----------
+find_package(SQLite3 3.40 REQUIRED)
+add_library(scout-store MODULE src/store/storecatalog.cpp)
+set_target_properties(scout-store PROPERTIES PREFIX "")
+target_include_directories(scout-store PRIVATE src)
+target_compile_options(scout-store PRIVATE -Wall -Wextra)
+target_link_libraries(scout-store PRIVATE Qt6::Core SQLite::SQLite3)
+install(TARGETS scout-store LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/scout)
 
 # ---------- Instalação ----------
 install(TARGETS scout RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

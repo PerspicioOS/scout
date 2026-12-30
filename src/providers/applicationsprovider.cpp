@@ -94,12 +94,13 @@ void ApplicationsProvider::search(const SearchQuery &query, quint64 ticket)
     load();
     QList<QPair<int, const App *>> matches;
     for (const App &app : std::as_const(m_apps)) {
-        if (const int points = score(query.words, app); points > 0)
+        // "@apps" sozinho mostra os primeiros, em ordem alfabética
+        if (const int points = query.words.isEmpty() ? 1 : score(query.words, app); points > 0)
             matches.append({points, &app});
     }
     std::stable_sort(matches.begin(), matches.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-    if (matches.size() > limit())
-        matches.resize(limit());
+    if (matches.size() > limitFor(query.filter))
+        matches.resize(limitFor(query.filter));
 
     QList<SearchResult> results;
     results.reserve(matches.size());

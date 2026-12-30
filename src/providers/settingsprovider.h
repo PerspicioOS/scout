@@ -16,6 +16,8 @@ public:
     QString id() const override { return QStringLiteral("settings"); }
     int minimumLength() const override { return 2; }
     int limit() const override { return 4; }
+    bool serves(const QString &filter) const override;
+    bool browses() const override { return true; }
     void search(const SearchQuery &query, quint64 ticket) override;
     void activate(const SearchResult &result) override;
     void release() override { m_entries = {}; }

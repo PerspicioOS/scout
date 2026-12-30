@@ -50,6 +50,8 @@ public:
         for (SearchResult &result : results) {
             result.enabled = query.text != u"x"_s;
             result.alternate = query.text == u"a"_s;
+            result.terminal = result.alternate;
+            result.completion = query.text == u"f"_s ? u"@loja "_s : QString();    // "f" = um filtro para escolher
             result.copy = result.alternate ? u"/pasta/"_s + result.target : QString();
             result.hint = result.alternate ? u"Ctrl+Enter abre a pasta · Ctrl+C copia o caminho"_s : QString();
         }
@@ -59,10 +61,27 @@ public:
     quint64 last = 0;
     void activate(const SearchResult &result) override { opened.append(result.target); }
     void activateAlternate(const SearchResult &result) override { opened.append(u"pasta de "_s + result.target); }
+    void activateTerminal(const SearchResult &result) override { opened.append(u"terminal em "_s + result.target); }
     static inline QStringList opened;
 
 private:
     int m_delay;
+};
+
+// A loja: só responde com o filtro dela
+class FakeStore : public SearchProvider
+{
+    Q_OBJECT
+public:
+    QString id() const override { return u"store"_s; }
+    bool serves(const QString &filter) const override { return filter == "loja"_L1; }
+    void search(const SearchQuery &query, quint64 ticket) override
+    {
+        asked.append(query.text);
+        emit found(ticket, {{u"store:x"_s, {}, query.text, u"Na PStore"_s, u"pstore"_s, query.text, 90}}, true);
+    }
+    void activate(const SearchResult &result) override { Letters::opened.append(u"loja "_s + result.target); }
+    static inline QStringList asked;
 };
 
 class TestWindow : public QObject
@@ -248,6 +267,67 @@ private slots:
         QTest::qWait(50);
         QCOMPARE(Letters::opened.size(), 1);
         QVERIFY(window->isVisible());
+    }
+
+    void controlShiftEnter()
+    {
+        type(u"a"_s);
+        key(Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(Letters::opened, QStringList{u"terminal em a1"_s});
+        QTRY_VERIFY(!window->isVisible());
+        // Num resultado sem pasta, nada acontece
+        open();
+        type(u"b"_s);
+        QTest::keyClick(window, Qt::Key_Enter, Qt::ControlModifier | Qt::ShiftModifier | Qt::KeypadModifier);
+        QTest::qWait(50);
+        QCOMPARE(Letters::opened.size(), 1);
+        QVERIFY(window->isVisible());
+    }
+
+    void choosingAFilter()
+    {
+        type(u"f"_s);
+        key(Qt::Key_Return);
+        QCOMPARE(field->property("text").toString(), u"@loja "_s);    // com o espaço, pronto para digitar
+        QCOMPARE(field->property("cursorPosition").toInt(), 6);
+        QVERIFY(window->isVisible() && field->hasActiveFocus() && Letters::opened.isEmpty());
+        QCOMPARE(scout->query(), u"@loja"_s);
+        type(u"xy"_s);
+        QCOMPARE(field->property("text").toString(), u"@loja xy"_s);
+        // Com o mouse, o mesmo
+        field->setProperty("text", u"f"_s);
+        QTRY_COMPARE(window->height(), 62 + 3 * 54 + 13);
+        QTest::mouseClick(window, Qt::LeftButton, {}, {300, 62 + 7 + 20});
+        QTRY_COMPARE(field->property("text").toString(), u"@loja "_s);
+        QTest::qWait(50);
+        QVERIFY(window->isVisible());
+    }
+
+    void storeOffer()
+    {
+        // Sem a PStore, a mensagem é a de sempre (enterWithNothing, growsAndShrinks)
+        scout.reset();
+        auto engine = std::make_unique<SearchEngine>();
+        engine->addProvider(std::make_unique<Letters>(30));
+        engine->addProvider(std::make_unique<FakeStore>());
+        scout = std::make_unique<Scout>(std::move(engine));
+        open();
+        FakeStore::asked.clear();
+        auto *empty = window->findChild<QQuickItem *>(u"emptyState"_s);
+        type(u"zz"_s);    // só o provedor imediato responderia
+        QTRY_VERIFY(empty->isVisible());
+        QTRY_COMPARE(empty->property("message").toString(), u"Nenhum resultado · Enter procura na PStore"_s);
+        QTRY_COMPARE(window->height(), 62 + 72);    // a barra é a mesma
+        QVERIFY(FakeStore::asked.isEmpty());    // a loja só é consultada quando se pede
+        key(Qt::Key_Return);
+        QCOMPARE(field->property("text").toString(), u"@loja zz"_s);
+        QCOMPARE(FakeStore::asked, QStringList{u"zz"_s});
+        QVERIFY(window->isVisible() && !scout->storeOffer());
+        key(Qt::Key_Return);
+        QCOMPARE(Letters::opened, QStringList{u"loja zz"_s});
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(!scout->storeOffer());
     }
 
     void controlC()

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Perspicio OS
 #pragma once
 
+#include "search/filters.h"
 #include "search/searchprovider.h"
 
 class Opener;
@@ -15,6 +16,8 @@ public:
     explicit ApplicationsProvider(Opener *opener, QObject *parent = nullptr);
 
     QString id() const override { return QStringLiteral("applications"); }
+    bool serves(const QString &filter) const override { return filter.isEmpty() || filter == Filters::Apps; }
+    bool browses() const override { return true; }
     void search(const SearchQuery &query, quint64 ticket) override;
     void activate(const SearchResult &result) override;
     void prepare() override { load(); }

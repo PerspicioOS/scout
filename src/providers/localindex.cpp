@@ -347,6 +347,8 @@ void LocalIndex::match(qint32 index)
     if (m_probe.isEmpty())
         return;
     const Entry &entry = m_entries[index];
+    if (m_kind != FileKind::Any && entry.folder != (m_kind == FileKind::Folders))
+        return;
     const char *folded = m_names.constData() + entry.folded;
     if (entry.dead || !std::strstr(folded, m_probe.constData()))    // descarta quase tudo sem converter o texto
         return;
@@ -383,9 +385,10 @@ QList<FileMatch> LocalIndex::best(int limit) const
 }
 
 LocalIndex::Outcome LocalIndex::search(const QStringList &words, int limit, const std::atomic_bool &cancelled,
-                                       const Report &report)
+                                       const Report &report, FileKind kind)
 {
     m_hits.clear();
+    m_kind = kind;
     m_words = words;
     m_limit = limit;
     m_probe.clear();

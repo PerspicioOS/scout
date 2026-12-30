@@ -46,7 +46,7 @@ public:
         return !(state.isValid() && QList<int>{1, 2, 3, 7}.contains(state.toInt()));
     }
 
-    QStringList candidates(const QStringList &words, int limit, const std::atomic_bool &cancelled) override
+    QStringList candidates(const QStringList &words, int limit, FileKind kind, const std::atomic_bool &cancelled) override
     {
         // Só letras e números chegam à linguagem de busca do Baloo; o resto separa palavras, como no
         // próprio índice. A conferência exata do nome é feita depois, pelo FilesProvider.
@@ -67,6 +67,8 @@ public:
         Baloo::Query query;
         query.setSearchString(terms.join(u' '));
         query.setLimit(uint(limit));
+        if (kind == FileKind::Folders)
+            query.addType(u"Folder"_s);
         QStringList paths;
         for (Baloo::ResultIterator it = query.exec(); !cancelled && it.next();)
             paths.append(it.filePath());

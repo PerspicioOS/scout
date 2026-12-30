@@ -37,7 +37,7 @@ class FakeIndex : public FileBackend
 {
 public:
     bool available() override { return usable; }
-    QStringList candidates(const QStringList &words, int, const std::atomic_bool &) override
+    QStringList candidates(const QStringList &words, int, FileKind, const std::atomic_bool &) override
     {
         ++calls;
         asked = words;
@@ -293,6 +293,46 @@ private slots:
         results = found.constLast().at(1).value<QList<SearchResult>>();
         QCOMPARE(results.size(), 2);
         QCOMPARE(external.calls.load(), 1);
+    }
+
+    void kinds()
+    {
+        touch(u"projeto.txt"_s);
+        for (int i = 0; i < 300; ++i)
+            touch(u"muitos/projeto %1.txt"_s.arg(i));
+        touch(u"longe/a/Projeto final/x"_s);
+        const auto index = make();
+        const std::atomic_bool cancelled = false;
+        const auto ask = [&](FileKind kind) {
+            QList<FileMatch> last;
+            index->search({u"projeto"_s}, 4, cancelled, [&](const QList<FileMatch> &matches, bool) { last = matches; }, kind);
+            return last;
+        };
+        // A pasta não some no meio de centenas de arquivos
+        QCOMPARE(ask(FileKind::Folders).size(), 1);
+        QVERIFY(ask(FileKind::Folders).constFirst().path.endsWith("/Projeto final"_L1));
+        const QList<FileMatch> files = ask(FileKind::Files);
+        QCOMPARE(files.size(), 4);
+        QVERIFY(std::none_of(files.cbegin(), files.cend(), [](const FileMatch &match) { return match.folder; }));
+
+        // Pelo índice externo, o mesmo
+        FakeOpener opener;
+        FakeIndex external;
+        for (int i = 0; i < 300; ++i)
+            external.paths.append(dir->filePath(u"muitos/projeto %1.txt"_s.arg(i)));
+        external.paths.append(dir->filePath(u"longe/a/Projeto final"_s));
+        FilesProvider provider(&opener);
+        provider.setSource(rules(), &external);
+        QSignalSpy found(&provider, &SearchProvider::found);
+        provider.search({u"projeto"_s, {u"projeto"_s}, u"pastas"_s}, 1);
+        QTRY_VERIFY(!found.isEmpty() && found.constLast().at(2).toBool());
+        auto results = found.constLast().at(1).value<QList<SearchResult>>();
+        QCOMPARE(results.size(), 1);
+        QCOMPARE(results.constFirst().title, u"Projeto final"_s);
+        found.clear();
+        provider.search({u"projeto"_s, {u"projeto"_s}, u"arquivos"_s}, 2);
+        QTRY_VERIFY(!found.isEmpty() && found.constLast().at(2).toBool());
+        QCOMPARE(found.constLast().at(1).value<QList<SearchResult>>().size(), 24);
     }
 
     // ---------- 0.1.1: etapas, mudanças no disco, regras e segurança ----------

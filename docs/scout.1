@@ -1,4 +1,4 @@
-.TH SCOUT 1 "dezembro de 2026" "Scout 0.2.0" "Perspicio OS"
+.TH SCOUT 1 "dezembro de 2026" "Scout 0.3.0" "Perspicio OS"
 .SH NOME
 scout \- busca universal do Perspicio OS
 .SH SINOPSE
@@ -39,7 +39,25 @@ Meta+Espaço abre ou fecha. Setas, Page Up, Page Down e Tab escolhem; Enter abre
 Ctrl+Enter abre a pasta onde o arquivo está ou, numa conta, a PCalc, se ela aceitar. Ctrl+C copia o caminho do
 arquivo ou o resultado da conta, se não houver texto selecionado. Ctrl+L seleciona toda a pesquisa.
 .PP
+Ctrl+Shift+Enter abre o terminal Vox na pasta escolhida ou na pasta do arquivo.
+.PP
 A tecla Meta+Espaço pode ser trocada nas configurações de atalhos do sistema, no item Scout.
+.SH FILTROS
+Um filtro no começo limita a pesquisa a um assunto; só @ mostra a lista deles.
+.TP
+.BR @apps ", " @arquivos ", " @pastas ", " @locais ", " @config ", " @calc
+Aplicativos, arquivos, pastas, locais e favoritos, configurações do sistema e contas.
+.TP
+.B @loja
+Aplicativos do catálogo local da PStore. Não usa a internet e não instala nada.
+.TP
+.B @processos
+Processos em execução, por nome ou PID. Enter abre o Pulse.
+.TP
+.B @terminal
+Pastas para abrir no Vox.
+.PP
+Os que dependem de um aplicativo só aparecem com ele instalado.
 .SH CONTAS
 Operações + \- * / ^ %, parênteses e sqrt(), como em 15% de 200 ou (10+5)*3. Enter copia o resultado.
 .SH CÓDIGO DE SAÍDA

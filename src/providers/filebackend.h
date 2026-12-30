@@ -10,6 +10,8 @@
 #include <atomic>
 #include <functional>
 
+enum class FileKind { Any, Files, Folders };
+
 struct FileMatch {
     QString path;
     bool folder = false;
@@ -28,8 +30,9 @@ public:
     // Terminou de conhecer os arquivos? Falso durante a primeira indexação, por exemplo.
     virtual bool settled() = 0;
     // Caminhos candidatos, dos mais recentes para os mais antigos, sem ordem de relevância
-    virtual QStringList candidates(const QStringList &words, int limit, const std::atomic_bool &cancelled) = 0;
+    virtual QStringList candidates(const QStringList &words, int limit, FileKind kind,
+                                   const std::atomic_bool &cancelled) = 0;
 };
 
-#define ScoutFileBackend_iid "org.perspicioos.Scout.FileBackend/2"
+#define ScoutFileBackend_iid "org.perspicioos.Scout.FileBackend/3"
 Q_DECLARE_INTERFACE(FileBackend, ScoutFileBackend_iid)

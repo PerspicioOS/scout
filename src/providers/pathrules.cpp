@@ -448,3 +448,33 @@ PathRules::Target PathRules::check(const QString &path) const
         return {};
     return {true, folder};
 }
+
+bool PathRules::place(const QString &path) const
+{
+    QByteArray spot;
+    QByteArray real;
+    if (!resolve(QFile::encodeName(path), &spot, false) || !resolve(spot, &real))
+        return false;
+    for (const QByteArray &where : {spot, real}) {
+        if (!decision(where))
+            return false;
+        // Os nomes excluídos valem abaixo da pasta pessoal: ela mesma não pode sumir por causa de um deles
+        const QByteArrayList parts = (pathContains(m_home, where) ? where.sliced(m_home.size()) : where).split('/');
+        for (const QByteArray &part : parts) {
+            if (std::any_of(m_names.cbegin(), m_names.cend(), [&part](const QByteArray &pattern) {
+                    return !part.isEmpty() && ::fnmatch(pattern.constData(), part.constData(), 0) == 0;
+                }))
+                return false;
+        }
+    }
+    struct stat info {};
+    return ::lstat(real.constData(), &info) == 0 && S_ISDIR(info.st_mode) && ::access(real.constData(), R_OK | X_OK) == 0;
+}
+
+QString PathRules::display(const QString &path)
+{
+    const QString home = QDir::homePath();
+    if (path == home)
+        return QStringLiteral("~");
+    return path.startsWith(home + u'/') ? u'~' + path.sliced(home.size()) : path;
+}
