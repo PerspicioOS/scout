@@ -22,7 +22,8 @@ filtros. **Três detalhes dependem de versões novas do Fine, do Pulse e da PSto
 ## Testes
 
 - **`ctest`: 20 de 20**, na construção do pacote, sem avisos do compilador. São cinco conjuntos novos: filtros, locais,
-  processos, loja e abertura de aplicativos.
+  processos, loja e abertura de aplicativos. No GitHub Actions, 19 passam e o de ciclo de vida é pulado, porque lá a
+  construção roda como administrador.
 - **AddressSanitizer e UBSan: 17 de 17** (todos menos arquivos, ciclo de vida e verificação estática). Vazamentos do Qt, do
   KDE e do fontconfig são suprimidos.
 - **Integração: 160 de 160**, com o programa extraído do `.deb`, num KWin virtual, com D-Bus e pasta pessoal próprios:
