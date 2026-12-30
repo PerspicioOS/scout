@@ -33,7 +33,8 @@ public:
 
     void search(const SearchQuery &query, quint64 ticket) override;
     void cancel() override;
-    void activate(const SearchResult &result) override;
+    void activate(const SearchResult &result) override { open(result, false); }
+    void activateAlternate(const SearchResult &result) override { open(result, true); }
     void prepare() override;
     void release() override;
 
@@ -60,6 +61,8 @@ private:
         QList<FileMatch> external(const QStringList &words, int limit, const std::atomic_bool &cancelled, bool *partial);
         QList<SearchResult> describe(const QList<FileMatch> &matches, int limit) const;
     };
+
+    void open(const SearchResult &result, bool folder);    // folder = a pasta onde ele está
 
     Opener *m_opener;
     std::shared_ptr<Worker> m_worker;

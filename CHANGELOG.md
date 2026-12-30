@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0 — 29/12/2026
+
+### Novo
+
+- **Contas na barra:** aritmética, porcentagem (`15% de 200`), potência, raiz, parênteses e negativos, com vírgula ou
+  ponto. O resultado acompanha a digitação; Enter copia e fecha.
+- **Configurações do sistema:** nomes e palavras relacionadas levam à seção certa do PConfig.
+- **Ctrl+Enter** abre a pasta do arquivo selecionado. Numa conta, abre a PCalc, se ela aceitar (patch em `patches/`).
+- **Ctrl+C** copia o caminho do arquivo ou o resultado; **Ctrl+L** seleciona toda a pesquisa.
+- As ações disponíveis aparecem, discretas, na linha selecionada.
+
+### Corrigido
+
+- `scout --quit` não encerrava o Scout depois da primeira abertura da barra e devolvia sucesso mesmo assim. Agora
+  espera o processo terminar e devolve erro se ele não encerrar.
+- Depois de desinstalado, o Scout continuava aberto até o fim da sessão. Agora ele percebe e sai.
+- Depois de atualizado, a versão antiga continuava em uso até o próximo login. Agora ele passa para a nova sozinho. Vale
+  da 0.2.0 em diante.
+- `scout --hide` avisa se o Scout não respondeu e nunca o inicia.
+
+### Mais leve
+
+- De 5 a 7 MiB a menos depois do uso: os ícones não carregam mais todos os codecs de imagem do sistema.
+
+### Para quem escreve provedores
+
+- Resultados podem ter segunda ação, texto para copiar, dica, e ser só informativos ou palpites.
+- O mesmo item vindo de dois provedores aparece uma vez.
+
 ## 0.1.1 — 29/12/2026
 
 Estabilização da busca de arquivos. A aparência e o uso não mudam.

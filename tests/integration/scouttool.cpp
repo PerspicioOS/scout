@@ -3,6 +3,7 @@
 //
 // Ferramenta do teste de integração, com a mesma ideia da shelltool da Perspicio Shell:
 //   scouttool window <identificador> <título> [arquivo]   abre uma janela de teste
+//   scouttool clipboard <arquivo>                         grava nele o texto da área de transferência
 //   scouttool input     lê da entrada padrão: move X Y | click | key CODIGO | down CODIGO | up CODIGO | wait MS
 //   scouttool shot <arquivo.png>                          fotografa a tela inteira, pelo KWin
 // As permissões do KWin vêm só dos arquivos .desktop temporários do teste.
@@ -10,6 +11,7 @@
 #include <KWayland/Client/fakeinput.h>
 #include <KWayland/Client/registry.h>
 
+#include <QClipboard>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -23,6 +25,7 @@
 #include <QRasterWindow>
 #include <QTextStream>
 #include <QThread>
+#include <QTimer>
 
 #include <linux/input-event-codes.h>
 #include <unistd.h>
@@ -124,6 +127,28 @@ static int shot(const QString &file)
     return image.save(file) ? 0 : 1;
 }
 
+// No Wayland só a janela ativa lê a área de transferência
+static int clipboard(const QString &path)
+{
+    TestWindow window;
+    window.setTitle(QStringLiteral("Colar"));
+    window.resize(300, 200);
+    window.show();
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, &window, [&] {
+        const QString text = QGuiApplication::clipboard()->text();
+        QFile file(path);
+        if (window.isActive() && !text.isEmpty() && file.open(QIODevice::WriteOnly)) {
+            file.write(text.toUtf8());
+            file.close();
+            qApp->quit();
+        }
+    });
+    poll.start(100);
+    QTimer::singleShot(4000, qApp, [] { QCoreApplication::exit(1); });
+    return qApp->exec();
+}
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
@@ -132,6 +157,8 @@ int main(int argc, char *argv[])
         return input();
     if (args.value(0) == QLatin1String("shot"))
         return shot(args.value(1));
+    if (args.value(0) == QLatin1String("clipboard"))
+        return clipboard(args.value(1));
     if (args.value(0) != QLatin1String("window"))
         return 2;
     QGuiApplication::setDesktopFileName(args.value(1));

@@ -22,6 +22,7 @@ GlassWindow {
     readonly property int bodyHeight: list.count > 0 ? listHeight + listPadding * 2 + 1
                                                      : nothingFound ? 72 : 0
     property bool animated: false
+    property bool copied: false     // confirma por um instante o que Ctrl+C fez
     property bool partial: false    // segura o aviso de cobertura entre uma tecla e a resposta dela
 
     title: "Scout"
@@ -58,13 +59,17 @@ GlassWindow {
             if (visible)
                 return
             bar.animated = false
+            bar.copied = false
             outside.stop()
             catchers.active = false
         }
+        function onCopied() { bar.copied = true; copyNotice.restart() }
         function onPartialChanged() { if (Scout.partial || !Scout.searching) bar.partial = Scout.partial }
         function onSearchingChanged() { if (!Scout.searching) bar.partial = Scout.partial }
         function onQueryChanged() { if (field.text.trim() !== Scout.query) field.text = Scout.query }
     }
+
+    Timer { id: copyNotice; interval: 1500; onTriggered: bar.copied = false }
 
     // Clique fora: outra janela toma o foco e a barra fecha (Scout, em C++). O papel de parede da
     // Perspicio Shell nunca recebe foco, então uma superfície transparente logo acima dele, e abaixo de
@@ -116,6 +121,15 @@ GlassWindow {
         onAccepted: Scout.accept()
         Keys.onPressed: event => {
             event.accepted = true
+            if (event.modifiers & Qt.ControlModifier) {
+                switch (event.key) {
+                case Qt.Key_Return:
+                case Qt.Key_Enter: Scout.alternate(); return
+                case Qt.Key_L: field.selectAll(); return
+                // Com texto selecionado, é a cópia comum do campo
+                case Qt.Key_C: event.accepted = field.selectedText === "" && Scout.copy(); return
+                }
+            }
             switch (event.key) {
             case Qt.Key_Down: Scout.results.moveSelection(1); break
             case Qt.Key_Up: Scout.results.moveSelection(-1); break
@@ -175,6 +189,7 @@ GlassWindow {
             width: ListView.view.width
             height: bar.rowHeight
             selected: ListView.isCurrentItem
+            notice: selected && bar.copied ? qsTr("Copiado") : ""
             onClicked: Scout.activate(index)
         }
 

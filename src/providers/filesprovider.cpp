@@ -142,6 +142,9 @@ QList<SearchResult> FilesProvider::Worker::describe(const QList<FileMatch> &matc
             kind = type.isDefault() ? tr("Arquivo") : type.comment();
         }
         result.subtitle = kind + u" — "_s + shortFolder(match.path);
+        result.copy = match.path;
+        result.alternate = true;
+        result.hint = tr("Ctrl+Enter abre a pasta · Ctrl+C copia o caminho");
         results.append(result);
     }
     return results;
@@ -258,14 +261,14 @@ void FilesProvider::cancel()
 
 // Entre aparecer na lista e ser escolhido, o arquivo pode ter sido apagado ou trocado por um atalho para
 // outro lugar. A conferência é feita fora da linha da interface, como todo acesso ao disco.
-void FilesProvider::activate(const SearchResult &result)
+void FilesProvider::open(const SearchResult &result, bool folder)
 {
     cancel();
-    m_pool.start([this, worker = m_worker, path = result.target, title = result.title] {
+    m_pool.start([this, worker = m_worker, path = result.target, title = result.title, folder] {
         const bool valid = worker->rules && worker->rules->check(path).valid;
-        QMetaObject::invokeMethod(this, [this, valid, path, title] {
+        QMetaObject::invokeMethod(this, [this, valid, path, title, folder] {
             if (valid)
-                m_opener->openPath(path);
+                m_opener->openPath(folder ? QFileInfo(path).path() : path);
             else
                 emit failed(tr("Não foi possível abrir %1").arg(title), tr("Ele foi movido, apagado ou não pode ser lido."));
         }, Qt::QueuedConnection);

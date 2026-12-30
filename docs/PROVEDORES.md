@@ -1,8 +1,8 @@
 # Provedores
 
-Um provedor é uma fonte de resultados. O mecanismo não conhece nenhum em particular: PCalc, PConfig, Vox, Pulse
-ou PStore entram com uma classe nova e uma linha de registro. **No Scout 0.1.1 só existem os provedores de
-aplicativos e de arquivos e pastas**; o exemplo abaixo é um modelo, não um recurso pronto.
+Um provedor é uma fonte de resultados. O mecanismo não conhece nenhum em particular: outro aplicativo entra com uma
+classe nova e uma linha de registro. O Scout 0.2.0 tem quatro: calculadora, aplicativos, configurações e arquivos. O
+exemplo abaixo é um modelo, não um recurso pronto.
 
 ## O contrato
 
@@ -17,7 +17,18 @@ A classe base é [`SearchProvider`](../src/search/searchprovider.h).
 | `search(query, ticket)` | pesquisa; responde com o sinal `found(ticket, resultados, terminou, parcial)` |
 | `cancel()` | a pesquisa em andamento perdeu a validade |
 | `activate(resultado)` | abre um resultado criado por ele |
+| `activateAlternate(resultado)` | Ctrl+Enter, nos resultados com `alternate = true` |
 | `prepare()` / `release()` | a barra vai abrir / fechou faz tempo: devolva a memória |
+
+Além de título, subtítulo, ícone e pontos, um resultado pode ter:
+
+| Campo | Para quê |
+|---|---|
+| `hint` | ações disponíveis, mostradas à direita só na linha selecionada |
+| `copy` | o que Ctrl+C copia |
+| `alternate` | tem uma segunda ação |
+| `enabled = false` | só informa: Enter não faz nada e a barra continua aberta |
+| `firm = false` | palpite: cede o topo quando os provedores demorados respondem algo melhor |
 
 Regras:
 
@@ -41,41 +52,43 @@ De 1 a cerca de 120. Use `Text::score()` para que os provedores sejam comparáve
 | 100 | nome exato |
 | 90 / 75 / 45 | começo do nome / começo de palavra / no meio |
 
-Uma resposta direta, como o resultado de uma conta, pode usar 120.
+Uma resposta direta, como o resultado de uma conta, usa 200. A tabela completa está em [ARQUITETURA.md](ARQUITETURA.md).
 
 ## Modelo
 
 ```cpp
-class SettingsProvider : public SearchProvider
+class NotesProvider : public SearchProvider
 {
     Q_OBJECT
 public:
     using SearchProvider::SearchProvider;
-    QString id() const override { return u"settings"_s; }
+    QString id() const override { return u"notes"_s; }
     int limit() const override { return 4; }
 
     void search(const SearchQuery &query, quint64 ticket) override
     {
         QList<SearchResult> results;
-        for (const Page &page : m_pages) {
-            if (const int points = Text::score(query.words, page.foldedName))
-                results.append({"settings:"_L1 + page.id, {}, page.name, tr("Configuração"), page.icon, page.id, points});
+        for (const Note &note : m_notes) {
+            if (const int points = Text::score(query.words, note.foldedName))
+                results.append({"notes:"_L1 + note.id, {}, note.name, tr("Nota"), note.icon, note.id, points});
         }
         emit found(ticket, results, true);
     }
 
-    void activate(const SearchResult &result) override { /* abrir a página result.target */ }
+    void activate(const SearchResult &result) override { /* abrir a nota result.target */ }
 };
 ```
 
 O registro fica em `Scout::defaultEngine()`, em [`scout.cpp`](../src/app/scout.cpp):
 
 ```cpp
-engine->addProvider(std::make_unique<SettingsProvider>());
+engine->addProvider(std::make_unique<NotesProvider>());
 ```
 
 Inclua o arquivo no alvo `scoutsearch` do `CMakeLists.txt` e um teste em `tests/`. O
-[`tst_engine.cpp`](../tests/tst_engine.cpp) mostra como testar com um provedor controlado. A interface não muda:
-ícone, título e subtítulo já bastam.
+[`tst_engine.cpp`](../tests/tst_engine.cpp) mostra como testar com um provedor controlado. A interface não muda.
+
+Para abrir outro aplicativo com argumentos, acrescente um método ao `Opener`, como `openSettings()`: ele confere na
+entrada `.desktop` se o aplicativo aceita o pedido e o abre pelo KIO, sem interpretador de comandos.
 
 Se o provedor precisar de bibliotecas pesadas, faça como o Baloo: um plugin carregado na primeira pesquisa.

@@ -16,7 +16,7 @@
     <method name="isVisible">
       <arg type="b" direction="out"/>
     </method>
-    <!-- Encerra o processo desta sessão -->
+    <!-- Encerra o processo desta sessão. A resposta chega antes do fim do processo -->
     <method name="quit"/>
     <signal name="visibleChanged">
       <arg name="visible" type="b"/>

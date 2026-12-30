@@ -8,6 +8,7 @@
 #include "app/windowshadow.h"
 #include "search/searchengine.h"
 
+#include <QClipboard>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusReply>
@@ -45,11 +46,19 @@ public:
         // "p" = parcial com resultados; "q" = parcial e vazio, ainda procurando
         if (query.text == u"q"_s)
             results.clear();
+        // "x" = só informa; "a" tem o que copiar e uma segunda ação
+        for (SearchResult &result : results) {
+            result.enabled = query.text != u"x"_s;
+            result.alternate = query.text == u"a"_s;
+            result.copy = result.alternate ? u"/pasta/"_s + result.target : QString();
+            result.hint = result.alternate ? u"Ctrl+Enter abre a pasta · Ctrl+C copia o caminho"_s : QString();
+        }
         last = ticket;
         emit found(ticket, results, query.text != u"q"_s, query.text == u"p"_s || query.text == u"q"_s);
     }
     quint64 last = 0;
     void activate(const SearchResult &result) override { opened.append(result.target); }
+    void activateAlternate(const SearchResult &result) override { opened.append(u"pasta de "_s + result.target); }
     static inline QStringList opened;
 
 private:
@@ -79,6 +88,20 @@ class TestWindow : public QObject
             QTest::keyClick(window, c.toLatin1());
     }
     void key(Qt::Key code) { QTest::keyClick(window, code); }
+
+    // As linhas são filhas visuais da lista, não do objeto dela
+    static QQuickItem *hintIn(QQuickItem *item)
+    {
+        if (item->objectName() == "hint"_L1 && item->isVisible())
+            return item;
+        const QList<QQuickItem *> children = item->childItems();
+        for (QQuickItem *child : children) {
+            if (QQuickItem *found = hintIn(child))
+                return found;
+        }
+        return nullptr;
+    }
+    QQuickItem *hint() const { return hintIn(window->findChild<QQuickItem *>(u"resultsList"_s)); }
 
 private slots:
     void initTestCase()
@@ -199,6 +222,69 @@ private slots:
         QTest::qWait(30);
         QVERIFY(Letters::opened.isEmpty());
         QVERIFY(window->isVisible());
+    }
+
+    void remarksDoNothing()
+    {
+        type(u"x"_s);
+        key(Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTest::qWait(80);
+        QVERIFY(Letters::opened.isEmpty());
+        QVERIFY(window->isVisible());
+    }
+
+    void controlEnter()
+    {
+        type(u"a"_s);
+        key(Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(Letters::opened, QStringList{u"pasta de a1"_s});
+        QTRY_VERIFY(!window->isVisible());
+        // Num resultado sem segunda ação, nada acontece
+        open();
+        type(u"b"_s);
+        QTest::keyClick(window, Qt::Key_Enter, Qt::ControlModifier | Qt::KeypadModifier);
+        QTest::qWait(50);
+        QCOMPARE(Letters::opened.size(), 1);
+        QVERIFY(window->isVisible());
+    }
+
+    void controlC()
+    {
+        QClipboard *clipboard = QGuiApplication::clipboard();
+        clipboard->setText(u"antes"_s);
+        type(u"a"_s);
+        QTRY_VERIFY(hint() && hint()->property("text").toString().contains(u"Ctrl+Enter"_s));
+        key(Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(clipboard->text(), u"/pasta/a1"_s);
+        QVERIFY(window->isVisible());
+        QCOMPARE(hint()->property("text").toString(), u"Copiado"_s);
+        QTRY_VERIFY(hint()->property("text").toString().contains(u"Ctrl+Enter"_s));
+        // Com texto selecionado, é a cópia comum
+        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QCOMPARE(field->property("selectedText").toString(), u"a"_s);
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(clipboard->text(), u"a"_s);
+        QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), u"aa"_s);
+        // Sem nada para copiar, a área de transferência fica como está
+        field->setProperty("text", u"b"_s);
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(clipboard->text(), u"a"_s);
+        QVERIFY(!hint());
+    }
+
+    void quitWithTheWindow()
+    {
+        // A janela recusa fechar: um encerramento comum do Qt era cancelado aqui (0.1.1)
+        QSignalSpy leaving(qApp, &QCoreApplication::aboutToQuit);
+        QTimer::singleShot(3000, qApp, [] { QCoreApplication::exit(7); });
+        scout->quit();
+        QCOMPARE(QCoreApplication::exec(), 0);
+        QCOMPARE(leaving.count(), 1);
     }
 
     void escapeClosesAndClears()

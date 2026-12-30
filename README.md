@@ -1,16 +1,21 @@
 # Scout — busca universal
 
-Busca oficial do **Perspicio OS** (versão 0.1.1): uma barra flutuante, aberta com **Meta + Espaço**, que
-encontra aplicativos, arquivos e pastas enquanto se digita.
+Busca oficial do **Perspicio OS** (versão 0.2.0): uma barra flutuante, aberta com **Meta + Espaço**, que
+encontra aplicativos, arquivos, pastas e configurações e faz contas enquanto se digita.
 C++17, Qt 6, QML e Perspicio UI. Licença MIT.
 
 ![Scout sobre a Perspicio Shell](docs/images/scout.png)
 
 ![Resultado de arquivo](docs/images/arquivo.png)
 
+![Conta feita na barra](docs/images/conta.png)
+
 ## O que faz
 
 - **Aplicativos, arquivos e pastas** numa lista só, em tempo real e por relevância.
+- **Contas na própria barra:** `15% de 200`, `(10+5)*3`, `2^8`, `sqrt(144)`, `12,5+3,5`. Enter copia o resultado.
+- **Configurações do sistema:** `wifi`, `som`, `papel de parede` abrem a seção certa do PConfig, se ele estiver
+  instalado.
 - **Não diferencia acentos nem maiúsculas:** `orcamento` encontra `Orçamento 2026.ods`.
 - **Abre no programa padrão:** pastas no Fine, quando ele é o padrão do sistema. Scripts e programas
   encontrados como arquivo nunca são executados.
@@ -28,10 +33,23 @@ Na pasta do Scout:
 
 ```sh
 ./build-deb.sh                          # instala as dependências de compilação e gera o .deb
-sudo apt install ../scout_0.1.1_amd64.deb
+sudo apt install ../scout_0.2.0_amd64.deb
 ```
 
 O Scout abre sozinho no próximo login. Para usar sem sair da sessão, rode `scout` uma vez.
+
+**Ao atualizar da 0.1.x**, a versão antiga continua aberta até você sair da sessão. Para trocar na hora:
+
+```sh
+scout --quit
+```
+
+```sh
+scout
+```
+
+Da 0.2.0 em diante isso é automático: depois de uma atualização o Scout passa sozinho para a versão nova, e depois de
+desinstalado ele se encerra.
 
 Só compilar e testar, sem instalar: `./build.sh`. Com a integração num KWin de verdade, sem tela:
 `./build.sh --integration`.
@@ -42,7 +60,10 @@ Só compilar e testar, sem instalar: `./build.sh`. Com a integração num KWin d
 |---|---|
 | Meta + Espaço | abre ou fecha |
 | ↑ ↓ Page Up Page Down Tab | escolher |
-| Enter ou clique | abrir |
+| Enter ou clique | abrir; numa conta, copiar o resultado |
+| Ctrl + Enter | abrir a pasta onde o arquivo está; numa conta, abrir na PCalc (se ela aceitar) |
+| Ctrl + C | copiar o caminho do arquivo ou o resultado; com texto selecionado, copiar o texto |
+| Ctrl + L | selecionar toda a pesquisa |
 | Esc | fechar e limpar |
 | Clique fora | fechar |
 
@@ -50,13 +71,25 @@ A tecla **Meta** sozinha continua com o lançador da Perspicio Shell. Para troca
 **Configurações do Sistema › Teclado › Atalhos › Scout**: a escolha é respeitada, inclusive a de não ter
 atalho. Se a combinação já for de outro programa, o Scout não a toma.
 
+## Contas
+
+- `+ - * /` (ou `× ÷`), `^`, `%`, parênteses e `sqrt(…)`, `raiz(…)` ou `√`. Vírgula e ponto valem como decimal;
+  `1.500` é mil e quinhentos.
+- As regras são as da PCalc: `200 + 10%` = 220, `-3^2` = −9. O resultado tem até 16 algarismos.
+- A linha de baixo mostra como a conta foi entendida. O parêntese que falta no fim é fechado sozinho.
+- O texto copiado não tem separador de milhares: `3750`.
+- Datas (`29/12/2026`, `2026-12-29`) e CPF não são tratados como conta: costumam ser nomes de arquivo.
+
+**Ctrl + Enter abre a conta na PCalc** só quando a PCalc instalada declara que aceita. A 0.1.1 ainda não aceita:
+[patch](patches/pcalc-0.1.1-abrir-expressao.patch) e [detalhes](docs/INTEGRACOES.md).
+
 ## Linha de comando e D-Bus
 
 ```sh
 scout                       # abre a barra
 scout --toggle              # abre ou fecha
 scout --search "relatório"  # abre já pesquisando
-scout --quit                # encerra o Scout desta sessão
+scout --quit                # encerra; só volta quando o processo acabou, e avisa se não conseguir
 ```
 
 Outros programas falam com ele por D-Bus, no serviço `org.perspicioos.Scout`, objeto `/Scout`
@@ -113,16 +146,19 @@ Sem o programa em segundo plano, Meta + Espaço não funciona; `scout` e o menu 
 
 ```
 src/search     mecanismo: normalização, pontuação, junção dos resultados, modelo da lista
-src/providers  provedores: aplicativos, arquivos e pastas; regras de pastas; leitura local; abertura
+src/providers  provedores: calculadora, configurações, aplicativos, arquivos e pastas; regras de pastas; leitura local; abertura
 src/baloo      plugin do Baloo, carregado só quando é preciso
+src/png        leitor de ícones que evita carregar os outros codecs de imagem
 src/app        janela, atalho, D-Bus, sombra e ícones
 qml            interface (Perspicio UI)
 data, assets   .desktop, início automático, D-Bus, AppStream e ícone
 tests          testes automáticos (ctest) e integração num KWin de verdade
 debian         empacotamento
+patches        mudanças propostas para outros projetos
 ```
 
 - [Arquitetura](docs/ARQUITETURA.md)
+- [Integração com a PCalc e o PConfig](docs/INTEGRACOES.md)
 - [Como criar um provedor](docs/PROVEDORES.md)
 - [Testes, medições e limitações](docs/RELATORIO.md)
 - [Mudanças](CHANGELOG.md)

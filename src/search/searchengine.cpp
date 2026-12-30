@@ -4,6 +4,8 @@
 
 #include "search/text.h"
 
+#include <QSet>
+
 #include <algorithm>
 
 SearchEngine::SearchEngine(QObject *parent)
@@ -107,7 +109,7 @@ void SearchEngine::publish()
         searching = searching || source->busy;
         partial = partial || source->partial;
         merged += source->results;
-        if (source->provider->delay() == 0 && !source->results.isEmpty()
+        if (source->provider->delay() == 0 && !source->results.isEmpty() && source->results.constFirst().firm
             && source->results.constFirst().score > immediateScore) {
             immediateScore = source->results.constFirst().score;
             immediateTop = source->results.constFirst().key;
@@ -116,6 +118,14 @@ void SearchEngine::publish()
     // Empates mantêm a ordem de registro dos provedores e a ordem de cada um
     std::stable_sort(merged.begin(), merged.end(),
                      [](const SearchResult &a, const SearchResult &b) { return a.score > b.score; });
+
+    // O mesmo item vindo de dois provedores aparece uma vez, na melhor posição
+    QSet<QString> seen;
+    merged.removeIf([&seen](const SearchResult &result) {
+        const qsizetype before = seen.size();
+        seen.insert(result.key);
+        return seen.size() == before;
+    });
 
     // O primeiro resultado imediato não sai do lugar quando chegam os demorados: quem digita rápido e
     // aperta Enter abre exatamente o que estava vendo
@@ -150,6 +160,15 @@ bool SearchEngine::activate(const SearchResult &result)
     if (!owner)
         return false;
     owner->activate(result);
+    return true;
+}
+
+bool SearchEngine::activateAlternate(const SearchResult &result)
+{
+    SearchProvider *owner = provider(result.provider);
+    if (!owner || !result.alternate)
+        return false;
+    owner->activateAlternate(result);
     return true;
 }
 

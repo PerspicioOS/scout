@@ -5,6 +5,7 @@ Maintainer: Perspicio OS <contato@perspicio.invalid>
 Build-Depends: debhelper-compat (= 13),
                cmake (>= 3.21),
                ninja-build,
+               dbus-bin,
                dbus-daemon,
                desktop-file-utils,
                kf6-breeze-icon-theme,
@@ -50,12 +51,15 @@ Depends: ${shlibs:Depends}, ${misc:Depends},
          qt6-wayland,
          shared-mime-info
 Recommends: kwin-wayland (>= 4:6.3), fine
-Suggests: baloo6, perspicio-shell
+Suggests: baloo6, pcalc, pconfig, perspicio-shell
 Description: busca universal do Perspicio OS
  Barra de pesquisa flutuante com o visual Liquid Glass da Perspicio UI, aberta
  com Meta+Espaço. Encontra aplicativos, arquivos e pastas enquanto se digita,
  sem diferenciar acentos nem maiúsculas, e abre cada um no programa padrão do
  sistema.
+ .
+ Faz contas na própria barra e abre as configurações do sistema na seção certa
+ do PConfig, quando ele está instalado.
  .
  Usa o índice do Baloo quando ele está ativo; sem ele, lê os nomes da pasta
  pessoal na hora, de forma limitada. Fica em segundo plano com pouca memória e

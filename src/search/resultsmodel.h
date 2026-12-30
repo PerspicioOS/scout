@@ -17,7 +17,7 @@ class ResultsModel : public QAbstractListModel
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentIndexChanged)
 
 public:
-    enum Role { TitleRole = Qt::UserRole + 1, SubtitleRole, IconRole };
+    enum Role { TitleRole = Qt::UserRole + 1, SubtitleRole, IconRole, HintRole };
 
     explicit ResultsModel(QObject *parent = nullptr);
 

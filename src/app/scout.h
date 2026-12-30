@@ -12,6 +12,7 @@
 
 #include <memory>
 
+class Opener;
 class QAction;
 class QJSEngine;
 class QQmlComponent;
@@ -62,6 +63,9 @@ public:
     Q_INVOKABLE void activate(int row);    // clique
     Q_INVOKABLE void accept();             // Enter: o selecionado, ou o primeiro que chegar
 
+    Q_INVOKABLE void alternate();          // Ctrl+Enter: a segunda ação do selecionado
+    Q_INVOKABLE bool copy();               // Ctrl+C: falso = o selecionado não tem o que copiar
+
     // Logo depois da primeira abertura, enquanto a pessoa ainda não digitou
     Q_INVOKABLE void warmUp();
 
@@ -84,6 +88,7 @@ signals:
     void iconRevisionChanged();
     // Para a janela: a barra acabou de aparecer
     void opened();
+    void copied();
     Q_SCRIPTABLE void visibleChanged(bool visible);
 
 protected:
@@ -94,11 +99,13 @@ private:
     void openOn(QScreen *screen);
     void place(const QScreen *screen);
     void trim();
+    void leave();
     void notify(const QString &title, const QString &reason);
 
     static Scout *s_instance;
 
     std::unique_ptr<SearchEngine> m_engine;
+    std::unique_ptr<Opener> m_opener;    // só para a cópia
     ResultsModel m_model;
     std::unique_ptr<QQmlEngine> m_qml;
     QPointer<QQuickWindow> m_window;

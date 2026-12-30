@@ -5,8 +5,10 @@
 #include "app/iconprovider.h"
 #include "app/windowshadow.h"
 #include "providers/applicationsprovider.h"
+#include "providers/calculatorprovider.h"
 #include "providers/filesprovider.h"
 #include "providers/opener.h"
+#include "providers/settingsprovider.h"
 #include "search/searchengine.h"
 
 #include <KGlobalAccel>
@@ -42,7 +44,10 @@ std::unique_ptr<SearchEngine> Scout::defaultEngine()
 {
     auto engine = std::make_unique<SearchEngine>();
     auto *opener = new Opener(engine.get());
+    // Em caso de empate, vale esta ordem
+    engine->addProvider(std::make_unique<CalculatorProvider>(opener));
     engine->addProvider(std::make_unique<ApplicationsProvider>(opener));
+    engine->addProvider(std::make_unique<SettingsProvider>(opener));
     engine->addProvider(std::make_unique<FilesProvider>(opener));
     return engine;
 }
@@ -50,12 +55,13 @@ std::unique_ptr<SearchEngine> Scout::defaultEngine()
 Scout::Scout(std::unique_ptr<SearchEngine> engine, QObject *parent)
     : QObject(parent)
     , m_engine(std::move(engine))
+    , m_opener(std::make_unique<Opener>())
     , m_bench(qEnvironmentVariableIsSet("SCOUT_BENCH"))
 {
     s_instance = this;
     connect(m_engine.get(), &SearchEngine::resultsChanged, this, [this] {
         m_model.setResults(m_engine->results());
-        if (m_acceptNext && m_model.count() > 0)
+        if (m_acceptNext && m_model.at(0).enabled && m_model.count() > 0)
             activate(0);
     });
     connect(m_engine.get(), &SearchEngine::searchingChanged, this, [this] {
@@ -190,18 +196,39 @@ void Scout::setQuery(const QString &text)
 void Scout::activate(int row)
 {
     const SearchResult result = m_model.at(row);
-    m_acceptNext = false;
-    if (result.key.isEmpty())
+    if (result.key.isEmpty() || !result.enabled)
         return;
     // Primeiro o pedido de abertura, com a janela ainda ativa: é ela que autoriza, no Wayland, o
     // aplicativo novo a receber o foco. A janela some na volta seguinte do laço de eventos.
     m_engine->activate(result);
+    leave();
+}
+
+void Scout::leave()
+{
+    m_acceptNext = false;
     QMetaObject::invokeMethod(this, &Scout::hide, Qt::QueuedConnection);
+}
+
+void Scout::alternate()
+{
+    if (m_engine->activateAlternate(m_model.at(m_model.currentIndex())))
+        leave();
+}
+
+bool Scout::copy()
+{
+    const QString text = m_model.at(m_model.currentIndex()).copy;
+    if (text.isEmpty())
+        return false;
+    m_opener->copy(text);
+    emit copied();
+    return true;
 }
 
 void Scout::accept()
 {
-    if (m_model.count() > 0)
+    if (m_model.at(m_model.currentIndex()).enabled && m_model.count() > 0)
         activate(m_model.currentIndex());
     else if (m_engine->searching())
         m_acceptNext = true;    // digitou e apertou Enter antes de a resposta chegar
@@ -337,5 +364,8 @@ void Scout::notify(const QString &title, const QString &reason)
 
 void Scout::quit()
 {
-    QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+    // QCoreApplication::quit() pede às janelas que se fechem, e a barra recusa: ela só se esconde (onClosing,
+    // no Main.qml). O pedido era cancelado em silêncio depois da primeira abertura. O exit() não pergunta.
+    // Na volta seguinte do laço de eventos, para a resposta do D-Bus sair antes.
+    QMetaObject::invokeMethod(qApp, [] { QCoreApplication::exit(0); }, Qt::QueuedConnection);
 }

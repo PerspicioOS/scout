@@ -20,10 +20,17 @@ struct SearchResult {
     QString target;      // só o provedor entende: identificador .desktop, caminho, expressão...
     int score = 0;       // de 1 a cerca de 120; veja docs/PROVEDORES.md
 
+    QString hint = {};        // ações disponíveis, mostradas só na linha selecionada
+    QString copy = {};        // o que Ctrl+C copia; vazio = nada
+    bool alternate = false;   // Ctrl+Enter chama activateAlternate()
+    bool enabled = true;      // falso = só informa (conta incompleta, divisão por zero): Enter não faz nada
+    bool firm = true;         // no topo, continua lá quando chegam os provedores demorados
+
     bool operator==(const SearchResult &o) const
     {
         return key == o.key && provider == o.provider && title == o.title && subtitle == o.subtitle
-            && icon == o.icon && target == o.target && score == o.score;
+            && icon == o.icon && target == o.target && score == o.score && hint == o.hint && copy == o.copy
+            && alternate == o.alternate && enabled == o.enabled && firm == o.firm;
     }
 };
 
@@ -51,6 +58,8 @@ public:
     virtual void cancel() {}
     // Abre um resultado que este provedor criou
     virtual void activate(const SearchResult &result) = 0;
+    // A segunda ação de um resultado que declarou "alternate"
+    virtual void activateAlternate(const SearchResult &) {}
 
     virtual void prepare() {}    // a janela vai aparecer
     virtual void release() {}    // a janela fechou faz algum tempo: devolva a memória

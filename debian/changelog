@@ -1,3 +1,17 @@
+scout (0.2.0) unstable; urgency=medium
+
+  * Contas na barra de pesquisa, com porcentagem, potencia e raiz; Enter copia
+    o resultado.
+  * Configuracoes do sistema, abertas na secao certa do PConfig.
+  * Ctrl+Enter abre a pasta do arquivo; Ctrl+C copia o caminho; Ctrl+L
+    seleciona a pesquisa.
+  * scout --quit encerra tambem depois de a barra ter sido usada, espera o
+    processo terminar e informa as falhas.
+  * Menos memoria: os icones nao carregam mais os outros codecs de imagem.
+  * Atualizado, o Scout passa sozinho para o programa novo; desinstalado, sai.
+
+ -- Perspicio OS <contato@perspicio.invalid>  Tue, 29 Dec 2026 19:00:00 -0300
+
 scout (0.1.1) unstable; urgency=medium
 
   * Busca de arquivos: percebe arquivos criados, renomeados, movidos e

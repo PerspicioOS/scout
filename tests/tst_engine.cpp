@@ -25,6 +25,7 @@ public:
     }
     void cancel() override { ++cancels; }
     void activate(const SearchResult &result) override { activated = result.target; }
+    void activateAlternate(const SearchResult &result) override { activated = u"2: "_s + result.target; }
 
     static SearchResult item(const QString &name, int score) { return {name, {}, name, {}, {}, u"alvo "_s + name, score}; }
 
@@ -139,6 +140,27 @@ private slots:
         QCOMPARE(titles(), QStringList({u"app"_s, u"arquivo"_s, u"anexo"_s}));
     }
 
+    void weakResultsGiveWay()
+    {
+        // Um palpite fraco ou um aviso mostrado na hora não fica acima de uma resposta melhor
+        SearchResult weak = FakeProvider::item(u"palpite"_s, 60);
+        weak.firm = false;
+        fast->answer = {weak};
+        engine->setQuery(u"a"_s);
+        QTRY_COMPARE(slow->tickets.size(), 1);
+        emit slow->found(slow->tickets.constLast(), {FakeProvider::item(u"arquivo"_s, 100)}, true);
+        QCOMPARE(titles(), QStringList({u"arquivo"_s, u"palpite"_s}));
+    }
+
+    void duplicatesAppearOnce()
+    {
+        fast->answer = {FakeProvider::item(u"mesmo"_s, 60)};
+        engine->setQuery(u"a"_s);
+        QTRY_COMPARE(slow->tickets.size(), 1);
+        emit slow->found(slow->tickets.constLast(), {FakeProvider::item(u"mesmo"_s, 90), FakeProvider::item(u"outro"_s, 50)}, true);
+        QCOMPARE(titles(), QStringList({u"mesmo"_s, u"outro"_s}));
+    }
+
     void previousResultsStayWhileTheyMatch()
     {
         engine->setQuery(u"re"_s);
@@ -196,6 +218,11 @@ private slots:
         QCOMPARE(fast->activated, u"alvo a"_s);
         QVERIFY(slow->activated.isEmpty());
         QVERIFY(!engine->activate({}));
+        SearchResult item = engine->results().constFirst();
+        QVERIFY(!engine->activateAlternate(item));    // não declarou uma segunda ação
+        item.alternate = true;
+        QVERIFY(engine->activateAlternate(item));
+        QCOMPARE(fast->activated, u"2: alvo a"_s);
     }
 };
 

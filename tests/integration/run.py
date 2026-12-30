@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Perspicio OS
 """Teste de integração: o Scout num KWin de verdade, sem tela (kwin_wayland --virtual).
 
-Uso (usuário comum, depois de compilar com o alvo "scouttool"):
+Uso (usuário comum, depois de compilar com o alvo "scouttool"; a pasta precisa de scout, qt/ e tests/scouttool):
     tests/integration/run.py <pasta de compilação> [--shots <pasta>] [--baloo <baloo_file>]
 
 Tudo roda num D-Bus próprio e em pastas temporárias: nada da sessão, dos atalhos ou dos arquivos de quem
@@ -24,7 +24,8 @@ import time
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("build")
 parser.add_argument("--shots", help="grava fotos da tela nesta pasta")
-parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos"), help="só uma parte (podem rodar ao mesmo tempo)")
+parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos", "integracoes", "vida"), help="só uma parte (podem rodar ao mesmo tempo)")
+parser.add_argument("--pcalc", help="testa também com esta PCalc, que aceita --expression (veja patches/)")
 parser.add_argument("--baloo", help="testa também com este indexador (…/libexec/kf6/baloo_file)")
 options = parser.parse_args()
 if os.geteuid() == 0:
@@ -45,6 +46,8 @@ if "SCOUT_TEST_ROOT" not in os.environ:
         args += ["--shots", os.path.abspath(options.shots)]
     if options.part:
         args += ["--part", options.part]
+    if options.pcalc:
+        args += ["--pcalc", os.path.abspath(options.pcalc)]
     if options.baloo:
         args += ["--baloo", os.path.abspath(options.baloo)]
     # Interrompido (Ctrl+C ou limite de tempo), o teste de dentro ainda fecha tudo o que abriu
@@ -73,7 +76,10 @@ SCOUT, TOOL = options.build + "/scout", options.build + "/tests/scouttool"
 APPS = os.environ["XDG_DATA_HOME"] + "/applications"
 META, SPACE, ESC, ENTER, UP, DOWN, F9 = 125, 57, 1, 28, 103, 108, 67
 KEYS = {" ": SPACE, **dict(zip("qwertyuiop", range(16, 26))), **dict(zip("asdfghjkl", range(30, 39))),
-        **dict(zip("zxcvbnm", range(44, 51)))}
+        **dict(zip("zxcvbnm", range(44, 51))), **dict(zip("1234567890", range(2, 12))),
+        "*": 55, "-": 74, "+": 78, "/": 98, ",": 51, ".": 52, "=": 13}
+SHIFTED = {"%": 6, "^": 7, "(": 10, ")": 11}
+CTRL, SHIFT, KEY_C, KEY_L, KEY_V = 29, 42, 46, 38, 47
 
 os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = os.environ["DBUS_SESSION_BUS_ADDRESS"]
 DBusGMainLoop(set_as_default=True)
@@ -189,7 +195,29 @@ def meta_space():
 
 
 def type_text(text):
-    device(*[part for letter in text for part in ("key", KEYS[letter])])
+    device(*[part for letter in text for part in
+             (("down", SHIFT, "key", SHIFTED[letter], "up", SHIFT) if letter in SHIFTED else ("key", KEYS[letter]))])
+
+
+def control(code):
+    device("down", CTRL, "key", code, "up", CTRL)
+
+
+def clipboard():
+    """O texto copiado, lido por outro programa."""
+    path = ROOT + "/copiado"
+    if os.path.exists(path):
+        os.remove(path)
+    subprocess.call([TOOL, "clipboard", path], timeout=10)
+    return open(path).read() if os.path.exists(path) else None
+
+
+def search(text):
+    """Abre a barra e pesquisa."""
+    meta_space()
+    wait(bar)
+    type_text(text)
+    return wait(lambda: (w := bar()) and w["h"] > 100 and w)
 
 
 def grab_key(component, action, key):
@@ -540,7 +568,8 @@ def ciclos():
         spin(1)
         print(f"medida: antes do primeiro uso: {memory(scout.pid):.1f} MiB PSS")
         # Altura final da barra: uma linha (129) ou a lista cheia (560). "fresco" acabou de ser criado.
-        words = (("fresco", 129), ("relatorio", 129), ("arquivo", 560), ("pasta", 560), ("orcamento", 129))
+        words = (("fresco", 129), ("relatorio", 129), ("arquivo", 560), ("pasta", 560), ("orcamento", 129),
+                 ("1250*3", 129), ("fuso horario", 129 if shutil.which("pconfig") else 134))
         missed, began = [], time.monotonic()
         busy = ticks(scout.pid)
         for cycle in range(1, total + 1):
@@ -635,6 +664,146 @@ def monitores():
         close()
 
 
+def command(program):
+    """Argumentos dos processos de um programa abertos neste teste."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/environ", "rb") as file:
+                mine = f"SCOUT_TEST_ROOT={ROOT}".encode() in file.read().split(b"\0")
+            with open(f"/proc/{pid}/cmdline", "rb") as file:
+                line = file.read().decode().split("\0")[:-1]
+        except OSError:
+            continue
+        if mine and line and os.path.basename(line[0]) == program:
+            found.append((int(pid), line[1:]))
+    return found
+
+
+def integracoes():
+    """Calculadora, PConfig, PCalc e os atalhos de produtividade."""
+    if options.pcalc:
+        entry("pcalc", "PCalc", os.path.abspath(options.pcalc), "Icon=pcalc\nX-Perspicio-OpenExpression=true\n")
+        subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    desktop("--width", 1366, "--height", 768)
+    try:
+        start(TOOL, "window", "fundo", "Fundo")
+        wait(lambda: titled("Fundo"))
+        # ---------- Calculadora ----------
+        search("1250*3")
+        check("uma conta mostra um resultado", wait(lambda: size(bar()) == (680, 62 + 54 + 13)), size(bar()))
+        spin(0.4)
+        shot("12-conta")
+        check("sem abrir a PCalc", not command("pcalc"))
+        press(ENTER)
+        check("Enter fecha a barra", wait(lambda: bar() is None))
+        check("e o resultado está na área de transferência", clipboard() == "3750", clipboard())
+        search("15%")
+        type_text(" de 200")
+        press(ENTER)
+        wait(lambda: bar() is None)
+        check("porcentagem por extenso", clipboard() == "30", clipboard())
+        search("10/0")
+        spin(0.4)
+        shot("13-divisao-por-zero")
+        press(ENTER)
+        spin(0.5)
+        check("divisão por zero: avisa, e Enter não faz nada", bar() is not None and visible())
+        control(KEY_L)
+        type_text("2+2")
+        press(ENTER)
+        wait(lambda: bar() is None)
+        check("Ctrl+L troca a pesquisa inteira", clipboard() == "4", clipboard())
+        if options.pcalc:
+            search("(10+5)*3")
+            shot("14-conta-pcalc")
+            device("down", CTRL, "key", ENTER, "up", CTRL)
+            check("Ctrl+Enter abre a conta na PCalc", wait(lambda: command("pcalc")) and command("pcalc")[0][1] == ["--expression=(10+5)*3"], command("pcalc"))
+            check("e fecha a barra", wait(lambda: bar() is None))
+            wait(lambda: titled("PCalc"))
+            spin(1)
+            shot("15-pcalc")
+            for pid, _ in command("pcalc"):
+                os.kill(pid, signal.SIGTERM)
+        # ---------- Arquivos ----------
+        search("relatorio")
+        spin(0.4)
+        shot("16-dicas")
+        control(KEY_C)
+        spin(0.3)
+        check("Ctrl+C mantém a barra aberta", visible())
+        shot("17-copiado")
+        press(ESC)
+        wait(lambda: bar() is None)
+        check("e copia o caminho do arquivo", clipboard() == HOME + "/Documentos/Relatório Anual.txt", clipboard())
+        search("relatorio")
+        spin(0.3)
+        device("down", CTRL, "key", ENTER, "up", CTRL)
+        check("Ctrl+Enter abre a pasta do arquivo, no programa de pastas padrão", bool(wait(lambda: titled("Fine " + HOME + "/Documentos"))),
+              [w["title"] for w in windows()])
+        check("e fecha a barra", wait(lambda: bar() is None))
+        # ---------- PConfig ----------
+        if shutil.which("pconfig"):
+            search("bluetooth")
+            spin(0.4)
+            shot("18-configuracao")
+            press(ENTER)
+            check("uma configuração abre a seção dela no PConfig", wait(lambda: command("pconfig")) and command("pconfig")[0][1] == ["bluetooth"],
+                  command("pconfig"))
+            window = wait(lambda: next((w for w in windows() if w["app"] == "pconfig"), None), 10)
+            check("a janela do PConfig aparece com o foco", window and wait(lambda: any(w["app"] == "pconfig" and w["active"] for w in windows())), window)
+            spin(1.5)
+            shot("19-pconfig-bluetooth")
+            search("resolucao")
+            press(ENTER)
+            wait(lambda: bar() is None)
+            spin(2)
+            shot("20-pconfig-tela")
+            check("com o PConfig já aberto, a mesma janela muda de seção", len(command("pconfig")) == 1
+                  and len([w for w in windows() if w["app"] == "pconfig"]) == 1, command("pconfig"))
+            for pid, _ in command("pconfig"):
+                os.kill(pid, signal.SIGTERM)
+        with open(ROOT + "/scout.log") as file:
+            problems = [line for line in file if ".qml" in line or "rror" in line or "arning" in line]
+        check("nenhum aviso do QML", not problems, "".join(problems[:5]))
+    finally:
+        close()
+
+
+def vida():
+    """Encerramento e atualização, com o atalho global."""
+    global SCOUT
+    original = options.build
+    SCOUT = ROOT + "/instalado/scout"
+    os.makedirs(os.path.dirname(SCOUT))
+    shutil.copy2(original + "/scout", SCOUT)
+    desktop("--width", 1366, "--height", 768)
+    try:
+        search("zebra")
+        press(ESC)
+        wait(lambda: bar() is None)
+        shutil.copy2(original + "/scout", SCOUT + ".dpkg-new")
+        os.rename(SCOUT + ".dpkg-new", SCOUT)
+        fresh = os.stat(SCOUT).st_ino
+        check("depois de atualizado, o Scout passa para o programa novo",
+              wait(lambda: os.stat(f"/proc/{scout.pid}/exe").st_ino == fresh, 15))
+        check("no mesmo processo", wait(lambda: bus.name_has_owner("org.perspicioos.Scout"), 10) and scout.poll() is None)
+        spin(1.5)
+        check("e Meta+Espaço continua valendo", bool(search("zebra")))
+        code = subprocess.call([SCOUT, "--quit"], timeout=15)
+        check("scout --quit encerra, com a barra aberta", code == 0 and wait(lambda: scout.poll() is not None, 1), code)
+        meta_space()
+        spin(2)
+        check("e a tecla de atalho não o traz de volta", not bus.name_has_owner("org.perspicioos.Scout") and not command("scout"))
+
+        check("abre de novo", start_scout())
+        os.remove(SCOUT)
+        check("desinstalado, sai sozinho", wait(lambda: scout.poll() is not None, 15))
+    finally:
+        SCOUT = original + "/scout"
+        close()
+
+
 def shell():
     """Junto com a Perspicio Shell instalada: papel de parede, tecla Meta e tema escuro."""
     scheme = "/usr/share/color-schemes/BreezeDark.colors"
@@ -712,7 +881,7 @@ def baloo():
         close()
 
 
-parts = {"uso": uso, "medidas": medidas, "atalhos": atalhos, "monitores": monitores, "regras": regras, "ciclos": ciclos}
+parts = {"uso": uso, "medidas": medidas, "atalhos": atalhos, "monitores": monitores, "regras": regras, "ciclos": ciclos, "integracoes": integracoes, "vida": vida}
 if shutil.which("perspicio-shell"):
     parts["shell"] = shell
 if options.baloo:

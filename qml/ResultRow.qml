@@ -12,14 +12,16 @@ Rectangle {
     required property string title
     required property string subtitle
     required property string iconName
+    required property string hint
     property bool selected: false
+    property string notice    // toma o lugar da dica
     signal clicked()
 
     radius: Theme.itemRadius
     color: tap.pressed || selected ? Theme.selected : hover.hovered ? Theme.hover : "transparent"
     Accessible.role: Accessible.ListItem
     Accessible.name: title
-    Accessible.description: subtitle
+    Accessible.description: hint !== "" ? subtitle + ". " + hint : subtitle
     Accessible.selected: selected
     Accessible.onPressAction: clicked()
 
@@ -45,13 +47,29 @@ Rectangle {
             color: Theme.text
             font.pixelSize: Theme.fontLarge
         }
-        Text {
+        // A dica fica ao lado da informação complementar: o nome continua com a linha inteira
+        Item {
             width: parent.width
-            text: row.subtitle
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            color: Theme.subtext
-            font.pixelSize: Theme.fontCaption
+            height: info.height
+            Text {
+                id: info
+                width: parent.width - (tip.visible ? tip.width + 12 : 0)
+                text: row.subtitle
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                color: Theme.subtext
+                font.pixelSize: Theme.fontCaption
+            }
+            Text {
+                id: tip
+                objectName: "hint"
+                anchors.right: parent.right
+                visible: row.selected && text !== ""
+                text: row.notice !== "" ? row.notice : row.hint
+                textFormat: Text.PlainText
+                color: Theme.subtext
+                font.pixelSize: Theme.fontCaption
+            }
         }
     }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }

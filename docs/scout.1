@@ -1,11 +1,12 @@
-.TH SCOUT 1 "dezembro de 2026" "Scout 0.1.1" "Perspicio OS"
+.TH SCOUT 1 "dezembro de 2026" "Scout 0.2.0" "Perspicio OS"
 .SH NOME
 scout \- busca universal do Perspicio OS
 .SH SINOPSE
 .B scout
 [\fB\-\-toggle\fR | \fB\-\-hide\fR | \fB\-\-search\fR \fItexto\fR | \fB\-\-background\fR | \fB\-\-quit\fR | \fB\-\-help\fR | \fB\-\-version\fR]
 .SH DESCRIÇÃO
-Abre uma barra de pesquisa flutuante que encontra aplicativos, arquivos e pastas. O Scout fica em
+Abre uma barra de pesquisa flutuante que encontra aplicativos, arquivos, pastas e
+configurações e faz contas. O Scout fica em
 segundo plano durante a sessão, com uma única instância; o comando fala com ela por D\-Bus.
 .SH OPÇÕES
 .TP
@@ -25,7 +26,7 @@ Abre a barra já com um texto pesquisado.
 Inicia em segundo plano, sem abrir a barra. É o que o início automático usa.
 .TP
 .B \-\-quit
-Encerra o Scout desta sessão.
+Encerra o Scout desta sessão e espera o processo terminar. Se ele não estiver aberto, não faz nada.
 .TP
 .BR \-h ", " \-\-help
 Mostra a ajuda e sai.
@@ -34,7 +35,15 @@ Mostra a ajuda e sai.
 Mostra a versão e sai.
 .SH TECLADO
 Meta+Espaço abre ou fecha. Setas, Page Up, Page Down e Tab escolhem; Enter abre; Esc fecha e limpa.
+.PP
+Ctrl+Enter abre a pasta onde o arquivo está ou, numa conta, a PCalc, se ela aceitar. Ctrl+C copia o caminho do
+arquivo ou o resultado da conta, se não houver texto selecionado. Ctrl+L seleciona toda a pesquisa.
+.PP
 A tecla Meta+Espaço pode ser trocada nas configurações de atalhos do sistema, no item Scout.
+.SH CONTAS
+Operações + \- * / ^ %, parênteses e sqrt(), como em 15% de 200 ou (10+5)*3. Enter copia o resultado.
+.SH CÓDIGO DE SAÍDA
+0 se deu certo, 1 se o pedido falhou (em \-\-quit, se o processo não encerrou) e 2 para opções desconhecidas.
 .SH ARQUIVOS
 .TP
 .IR ~/.config/scout/scout.conf ", " /etc/xdg/scout/scout.conf

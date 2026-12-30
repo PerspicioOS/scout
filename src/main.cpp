@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Perspicio OS
+#include "app/installation.h"
 #include "app/scout.h"
 #include "search/searchengine.h"
 
@@ -9,6 +10,9 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusReply>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QPixmapCache>
 #include <QQmlExtensionPlugin>
@@ -18,6 +22,9 @@
 #include <QTextStream>
 
 #include <malloc.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/pidfd.h>
 #include <unistd.h>
 
 using namespace Qt::StringLiterals;
@@ -32,13 +39,43 @@ int fail(const QString &message)
     return 1;
 }
 
-// Pede algo ao Scout desta sessão. Se ele não estiver aberto, o D-Bus o inicia (quando está instalado).
-bool ask(QDBusConnection bus, const QString &method, const QVariantList &arguments = {})
+// Pede algo ao Scout desta sessão. Se ele não estiver aberto, o D-Bus o inicia (quando está instalado), a não
+// ser que o pedido seja para fechar.
+bool ask(QDBusConnection bus, const QString &method, const QVariantList &arguments = {}, bool start = true)
 {
     QDBusMessage message = QDBusMessage::createMethodCall(u"org.perspicioos.Scout"_s, u"/Scout"_s,
                                                           u"org.perspicioos.Scout"_s, method);
     message.setArguments(arguments);
-    return bus.call(message, QDBus::Block, 10000).type() == QDBusMessage::ReplyMessage;
+    message.setAutoStartService(start);
+    return bus.call(message, QDBus::Block, start ? 10000 : 3000).type() == QDBusMessage::ReplyMessage;
+}
+
+// O processo terminou dentro do prazo?
+bool ended(int process, int milliseconds)
+{
+    pollfd wait{process, POLLIN, 0};
+    return ::poll(&wait, 1, milliseconds) > 0;
+}
+
+// Só responde que encerrou depois de ver o processo terminar. O pidfd aponta para aquele processo, e não para
+// um número: outro programa que receba o mesmo PID nunca é atingido.
+int quitResident(QDBusConnection bus)
+{
+    const QString name = u"org.perspicioos.Scout"_s;
+    const QDBusReply<uint> pid = bus.interface()->servicePid(name);
+    if (!pid.isValid())
+        return 0;    // saiu neste instante
+    const int process = ::pidfd_open(pid_t(pid.value()), 0);
+    if (process < 0)
+        return errno == ESRCH ? 0 : fail(u"não foi possível acompanhar o processo %1"_s.arg(pid.value()));
+    const auto close = qScopeGuard([process] { ::close(process); });
+    ask(bus, u"quit"_s, {}, false);
+    // Sem resposta, ou se for a 0.1.x, que ignorava o pedido depois da primeira abertura: sinal de término
+    if (!ended(process, 3000) && (::pidfd_send_signal(process, SIGTERM, nullptr, 0) != 0 || !ended(process, 2000)))
+        return fail(u"o processo %1 não encerrou"_s.arg(pid.value()));
+    if (bus.interface()->isServiceRegistered(name))
+        return fail(u"encerrado, mas outro programa o abriu de novo"_s);
+    return 0;
 }
 
 struct Start {
@@ -93,11 +130,10 @@ Start commandLine(int argc, char *argv[])
 
     if (parser.isSet(background))
         return {!running, {}, {}, 0};    // uma instância por sessão: se já existe, não há nada a fazer
-    if (parser.isSet(quit) || parser.isSet(hide)) {
-        if (running)
-            ask(bus, parser.isSet(quit) ? u"quit"_s : u"hide"_s);
-        return {};
-    }
+    if (parser.isSet(quit))
+        return {false, {}, {}, running ? quitResident(bus) : 0};
+    if (parser.isSet(hide))
+        return {false, {}, {}, !running || ask(bus, u"hide"_s, {}, false) ? 0 : fail(u"o Scout não respondeu"_s)};
     const QString method = parser.isSet(search) ? u"search"_s : parser.isSet(toggle) ? u"toggle"_s : u"show"_s;
     const QStringList arguments = parser.isSet(search) ? QStringList{parser.value(search)} : QStringList();
     if (ask(bus, method, arguments.isEmpty() ? QVariantList() : QVariantList{arguments.constFirst()}))
@@ -129,6 +165,17 @@ int main(int argc, char *argv[])
     const bool offscreen = qgetenv("QT_QPA_PLATFORM") == "offscreen";
     if (!offscreen)
         qputenv("QT_QPA_PLATFORM", "wayland");
+
+    // Ao ler um ícone, o Qt pergunta a cada codec instalado, em ordem, se sabe abri-lo: HEIF, AVIF, EXR, RAW... Uns
+    // 7 MiB para nada. Com os de SVG e PNG na frente (src/png), ele para no primeiro. Precisa vir antes do
+    // QGuiApplication, que já monta a lista.
+    const QString own = QFileInfo(QFileInfo(u"/proc/self/exe"_s).symLinkTarget()).path();
+    for (const QString &folder : {own, QStringLiteral(SCOUT_PLUGIN_DIR)}) {
+        if (QFile::exists(folder + "/qt/imageformats"_L1)) {
+            QCoreApplication::addLibraryPath(folder + "/qt"_L1);
+            break;
+        }
+    }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(u"scout"_s);
@@ -162,5 +209,22 @@ int main(int argc, char *argv[])
         scout.search(start.arguments.value(0));
     else if (!start.method.isEmpty())
         scout.show();
+
+    Installation installation(QCoreApplication::applicationFilePath());
+    QObject::connect(&installation, &Installation::removed, &scout, &Scout::quit);
+    QObject::connect(&installation, &Installation::replaced, &scout, [&] {
+        // Com a barra aberta, espera ela fechar. Trocar o programa sem trocar de processo mantém o que o
+        // systemd sabe dele, e o nome no D-Bus é solto antes para o programa novo poder tomá-lo.
+        const auto restart = [&installation] {
+            const QByteArray program = QFile::encodeName(installation.program());
+            QDBusConnection::sessionBus().unregisterService(u"org.perspicioos.Scout"_s);
+            ::execl(program.constData(), program.constData(), "--background", nullptr);
+            QCoreApplication::exit(fail(u"não foi possível abrir a versão nova"_s));
+        };
+        if (scout.isVisible())
+            QObject::connect(&scout, &Scout::visibleChanged, &scout, restart, Qt::QueuedConnection);
+        else
+            restart();
+    });
     return app.exec();
 }

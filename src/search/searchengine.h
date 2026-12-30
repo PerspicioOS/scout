@@ -30,6 +30,7 @@ public:
     bool partial() const { return m_partial; }
 
     bool activate(const SearchResult &result);
+    bool activateAlternate(const SearchResult &result);
     void prepare();
     void release();
 

@@ -16,6 +16,10 @@
     <ul>
       <li>Results as you type, ignoring accents and letter case</li>
       <li xml:lang="pt-BR">Resultados enquanto se digita, sem diferenciar acentos nem maiúsculas</li>
+      <li>Calculations as you type; Enter copies the result</li>
+      <li xml:lang="pt-BR">Contas enquanto se digita; Enter copia o resultado</li>
+      <li>System settings, opened in PConfig</li>
+      <li xml:lang="pt-BR">Configurações do sistema, abertas no PConfig</li>
       <li>Opens everything with the default applications of the system</li>
       <li xml:lang="pt-BR">Abre tudo nos programas padrão do sistema</li>
       <li>Uses the Baloo index when it is enabled</li>
@@ -36,6 +40,12 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-29">
+      <description>
+        <p>Calculations in the search bar, system settings through PConfig and new keyboard shortcuts.</p>
+        <p xml:lang="pt-BR">Contas na barra de pesquisa, configurações do sistema pelo PConfig e novos atalhos de teclado.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-29">
       <description>
         <p>More reliable file search: changed files are noticed, excluded folders are respected and incomplete searches say so.</p>

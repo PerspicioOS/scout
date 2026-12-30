@@ -12,11 +12,11 @@ ctest --test-dir build --output-on-failure -j4
 if [ "${1:-}" = "--integration" ]; then
     cmake --build build --target scouttool
     code=0
-    for part in uso atalhos monitores regras shell; do
+    for part in uso atalhos monitores regras integracoes vida shell; do
         python3 -u tests/integration/run.py build --part "$part" > "build/integration-$part.log" 2>&1 &
         eval "pid_$part=$!"
     done
-    for part in uso atalhos monitores regras shell; do
+    for part in uso atalhos monitores regras integracoes vida shell; do
         eval "wait \$pid_$part" || code=1
         echo "== $part"
         cat "build/integration-$part.log"

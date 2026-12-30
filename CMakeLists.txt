@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Scout VERSION 0.1.1 LANGUAGES CXX
+project(Scout VERSION 0.2.0 LANGUAGES CXX
         DESCRIPTION "Universal search for Perspicio OS")
 
 set(CMAKE_CXX_STANDARD 17)
@@ -27,6 +27,9 @@ add_library(scoutsearch STATIC
     src/search/searchengine.h src/search/searchengine.cpp
     src/providers/opener.h src/providers/opener.cpp
     src/providers/applicationsprovider.h src/providers/applicationsprovider.cpp
+    src/providers/calculation.h src/providers/calculation.cpp
+    src/providers/calculatorprovider.h src/providers/calculatorprovider.cpp
+    src/providers/settingsprovider.h src/providers/settingsprovider.cpp
     src/providers/filebackend.h
     src/providers/mounttable.h src/providers/mounttable.cpp
     src/providers/pathrules.h src/providers/pathrules.cpp
@@ -49,6 +52,7 @@ qt_add_qml_module(scoutui
     SOURCES
         src/search/resultsmodel.h src/search/resultsmodel.cpp
         src/app/iconprovider.h src/app/iconprovider.cpp
+        src/app/installation.h src/app/installation.cpp
         src/app/scout.h src/app/scout.cpp
         src/app/windowshadow.h src/app/windowshadow.cpp
     QML_FILES
@@ -69,6 +73,22 @@ qt_add_executable(scout MANUAL_FINALIZATION src/main.cpp)
 target_compile_definitions(scout PRIVATE SCOUT_VERSION="${PROJECT_VERSION}")
 target_compile_options(scout PRIVATE -Wall -Wextra)
 target_link_libraries(scout PRIVATE scoutui scoutuiplugin)
+target_compile_definitions(scout PRIVATE SCOUT_PLUGIN_DIR="${SCOUT_PLUGIN_DIR}")
+
+# ---------- Leitores de ícones: uma pasta de plugins que o Qt consulta primeiro ----------
+# SVG é um atalho para o leitor do sistema; PNG repassa ao que o Qt já traz. Sem eles, o primeiro ícone faz o Qt
+# carregar todos os codecs de imagem instalados (veja main.cpp).
+add_library(scout-png MODULE src/png/pngplugin.cpp)
+set_target_properties(scout-png PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qt/imageformats)
+target_compile_options(scout-png PRIVATE -Wall -Wextra)
+target_link_libraries(scout-png PRIVATE Qt6::Gui)
+set(SCOUT_SVG_READER ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}/imageformats/libqsvg.so)
+file(RELATIVE_PATH SCOUT_SVG_LINK ${SCOUT_PLUGIN_DIR}/qt/imageformats ${SCOUT_SVG_READER})
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/qt/imageformats ${CMAKE_BINARY_DIR}/install)
+file(CREATE_LINK ${SCOUT_SVG_READER} ${CMAKE_BINARY_DIR}/qt/imageformats/libqsvg.so SYMBOLIC)
+file(CREATE_LINK ${SCOUT_SVG_LINK} ${CMAKE_BINARY_DIR}/install/libqsvg.so SYMBOLIC)
+install(TARGETS scout-png LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/scout/qt/imageformats)
+install(FILES ${CMAKE_BINARY_DIR}/install/libqsvg.so DESTINATION ${CMAKE_INSTALL_LIBDIR}/scout/qt/imageformats)
 
 # ---------- Índice do Baloo: plugin carregado só na primeira pesquisa de arquivos ----------
 set(SCOUT_HAS_BALOO OFF)

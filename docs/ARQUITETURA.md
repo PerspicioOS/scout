@@ -10,7 +10,9 @@ Um processo por sessão, com três camadas. A de cima conhece a de baixo, nunca 
                 │                       ▲
  src/search   SearchEngine ───── ResultsModel
                 │
- src/providers  ├─ ApplicationsProvider ── KService (KSycoca)
+ src/providers  ├─ CalculatorProvider ──── Calculation (analisador próprio)
+                ├─ ApplicationsProvider ── KService (KSycoca)
+                ├─ SettingsProvider ────── seções do PConfig
                 └─ FilesProvider ──────── linha de trabalho
                                             ├─ PathRules + MountTable (o que pode ser visto)
                                             ├─ scout-baloo.so (índice do Baloo, se ligado)
@@ -22,7 +24,7 @@ Um processo por sessão, com três camadas. A de cima conhece a de baixo, nunca 
 1. O campo muda `Scout.query`, e o `SearchEngine` normaliza o texto (sem acentos, minúsculas, em palavras).
 2. Cada pesquisa recebe um número, o *ticket*. A anterior é cancelada, e respostas com ticket velho são
    descartadas: um resultado atrasado nunca aparece na lista errada.
-3. Provedores com `delay() == 0` (aplicativos) respondem na hora, no mesmo quadro da tecla.
+3. Provedores com `delay() == 0` (contas, aplicativos e configurações) respondem na hora, no mesmo quadro da tecla.
 4. Os demais esperam uma pausa na digitação (60 ms para arquivos) e trabalham em outra linha.
 5. O mecanismo junta tudo por pontuação e entrega ao modelo, que só avisa a lista do que mudou.
 
@@ -30,6 +32,7 @@ Dois cuidados com quem digita rápido:
 
 - **O primeiro resultado não foge.** Se um aplicativo já está no topo quando os arquivos chegam, ele continua
   lá: Enter abre o que a pessoa estava vendo.
+  Um palpite (`firm = false`) não tem esse direito: cede o lugar a uma resposta melhor.
 - **Enter antes da resposta** espera o primeiro resultado e o abre.
 
 ## Relevância
@@ -38,6 +41,26 @@ Cada palavra vale 100 (nome igual), 90 (começo do nome), 75 (começo de uma pal
 média. Todas as palavras precisam aparecer. Aplicativos ganham 20 pontos, e nome genérico, comando e
 palavras-chave valem cerca de metade. Nos arquivos, a extensão é opcional, pastas ganham 3 pontos e cada nível
 de profundidade tira 2, até 12.
+
+| Pontos | O que é |
+|---|---|
+| 200 | uma conta com resultado, ou que não pode ser feita (divisão por zero) |
+| 120 / 110 / 95 | aplicativo: nome exato / começo do nome / começo de palavra |
+| 115 | configuração com o nome exato |
+| 100 / 90 / 75 | arquivo: nome exato / começo / começo de palavra, menos a profundidade |
+| 92 / 88 | configuração: palavra inteira do nome / palavra relacionada inteira |
+| 81 / 67 / 60 | configuração: começo do nome / de uma palavra do nome / de uma palavra relacionada |
+| 1 | aviso de conta incompleta |
+
+Assim, a conta vem primeiro, o nome exato vence e uma configuração só passa à frente de um arquivo quando a palavra foi
+escrita inteira. O mesmo item (mesma `key`) nunca aparece duas vezes.
+
+## Contas
+
+`Calculation::of()` recebe o texto e responde: não é conta, incompleta, impossível ou pronta. É um analisador
+descendente escrito para isso: nada é executado, interpretado nem passado a outro processo. Há limite de 256
+caracteres e de 64 níveis. Os números são `long double`, que em PCs tem 64 bits de precisão (cerca de 19 algarismos);
+mostram-se 16. Por que não o motor da PCalc: [INTEGRACOES.md](INTEGRACOES.md).
 
 ## Arquivos
 
@@ -128,6 +151,27 @@ A janela é criada na primeira abertura e reaproveitada. Antes disso o processo 
 segundos após fechar, o Scout solta os nomes lidos, os ícones e a memória livre. Não há relógios
 periódicos: em repouso, o processo dorme.
 
+**Codecs de imagem.** Para ler um ícone, o Qt pergunta a cada codec instalado, em ordem, se sabe abri-lo, e todos ficam na
+memória: HEIF, AVIF, JPEG XL, EXR, RAW... O Scout só precisa de SVG, PNG e XPM. Por isso tem uma pasta de plugins própria,
+consultada antes (`/usr/lib/<arquitetura>/scout/qt`), com um atalho para o leitor de SVG do sistema e o `scout-png.so`, que
+reconhece PNG e XPM e repassa ao leitor embutido no Qt. Os ícones saem idênticos, e são de 5 a 7 MiB a menos. Sem a pasta,
+tudo funciona como antes.
+
+## Encerramento, atualização e remoção
+
+- **`quit`** usa `QCoreApplication::exit()`. O `quit()` do Qt pede antes às janelas que se fechem, e a barra recusa
+  (ela só se esconde): na 0.1.1 o pedido era cancelado em silêncio depois da primeira abertura.
+- **`scout --quit`** acompanha o processo por um `pidfd` e só volta quando ele acabou. Sem reação em 3 s, manda
+  `SIGTERM` e espera mais 2 s. Se ainda assim o processo continuar, ou outro programa abrir o Scout de novo, devolve 1 com a
+  explicação. O pedido nunca inicia o Scout pelo D-Bus.
+- **Atualizar e remover:** o apt roda como administrador, fora da sessão, e não alcança o processo aberto. A classe
+  `Installation` vigia o arquivo do próprio programa (inotify, sem relógio). Cinco segundos depois de uma mudança: se
+  ele sumiu, o Scout sai; se foi trocado, o Scout confere que o novo abre (`--version`), espera a barra fechar e o executa
+  no lugar do atual, com o mesmo PID.
+- **O que pode reativá-lo:** o início automático no login e a ativação por D-Bus, quando alguém chama
+  `org.perspicioos.Scout`. A tecla de atalho não: o KGlobalAccel só avisa quem está aberto. A Perspicio Shell não chama
+  o Scout.
+
 ## Sessão
 
 - **Início:** `/etc/xdg/autostart/scout.desktop`, com `scout --background`. O D-Bus também o inicia se alguém o
@@ -137,4 +181,4 @@ periódicos: em repouso, o processo dorme.
 - **Abertura:** KIO (`ApplicationLauncherJob` e `OpenUrlJob`), com ativação do Wayland para o aplicativo novo
   receber o foco. A execução de arquivos é desligada.
 
-Nenhuma mudança foi necessária no perspicio-shell nem no perspicio-core.
+Nenhuma mudança foi necessária no perspicio-shell, no perspicio-core nem no PConfig. Para a PCalc há um patch opcional.
