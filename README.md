@@ -108,8 +108,9 @@ São opcionais: sem eles a pesquisa é a de sempre. Digite só `@` para ver a li
   resultado, Enter procura lá.
 - **`@processos`** só olha os processos na hora da pesquisa. Nunca lê os argumentos deles, que podem ter senhas, e não
   encerra nada: isso é com o Pulse.
-- Selecionar o arquivo no Fine, o processo no Pulse e abrir a página do aplicativo na PStore dependem de versões novas
-  deles: veja [a lista](docs/INTEGRACOES.md#o-que-depende-de-versões-novas-dos-outros-aplicativos).
+- Selecionar o arquivo no Fine, o processo no Pulse e abrir a página do aplicativo na PStore pedem Fine 0.2.2, Pulse 0.1.3 e
+  PStore 0.1.9. Com versões anteriores, o Scout abre só a pasta, o Pulse ou a PStore: veja
+  [o que cada versão aceita](docs/INTEGRACOES.md#a-partir-de-que-versão).
 
 ## Linha de comando e D-Bus
 
@@ -183,7 +184,6 @@ qml            interface (Perspicio UI)
 data, assets   .desktop, início automático, D-Bus, AppStream e ícone
 tests          testes automáticos (ctest) e integração num KWin de verdade
 debian         empacotamento
-patches        mudanças propostas para outros projetos
 ```
 
 - [Arquitetura](docs/ARQUITETURA.md)

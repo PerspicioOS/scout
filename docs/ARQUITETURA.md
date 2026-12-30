@@ -223,4 +223,4 @@ tudo funciona como antes.
 - **Abertura:** KIO (`ApplicationLauncherJob` e `OpenUrlJob`), com ativação do Wayland para o aplicativo novo
   receber o foco. A execução de arquivos é desligada.
 
-O que cada aplicativo oferece, os patches opcionais e o padrão para integrar outros: [INTEGRACOES.md](INTEGRACOES.md).
+O que cada aplicativo oferece, a partir de que versão, e o padrão para integrar outros: [INTEGRACOES.md](INTEGRACOES.md).

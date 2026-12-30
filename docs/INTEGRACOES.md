@@ -1,28 +1,27 @@
 # Integração com os aplicativos do Perspicio OS
 
-O que foi encontrado nos repositórios em 29/12/2026 e o que o Scout 0.3.0 faz com isso. Nenhum repositório foi alterado:
-o que falta nos outros aplicativos está em [`patches/`](../patches), um arquivo por projeto.
+O que cada aplicativo oferece em 30/12/2026 e o que o Scout 0.3.0 usa. Nenhum deles é obrigatório.
 
-| Projeto | O que já oferece | O que o Scout usa | Patch |
-|---|---|---|---|
-| Fine 0.2.1 (`4ffda41`) | `fine <pasta>`; favoritos em `~/.config/Perspicio/Fine.conf` | os dois | `--select <arquivo>` |
-| Pulse 0.1.2 (`48bbc80`) | só `--help` e `--version`; sem D-Bus nem biblioteca | abre o aplicativo | `--process <PID>` |
-| PStore 0.1.8 (`42b0e4b`) | catálogo SQLite em `~/.cache/Perspicio/PStore/catalog.db`; janela única | o catálogo, só para leitura | `--app <identificador>` |
-| Vox 0.1.3 (`923404e`) | `--working-directory=<pasta>`, declarado em `X-TerminalArgDir` | os dois | não precisa |
-| PConfig 0.1.4 | `pconfig <seção>`; janela única | `pconfig <seção>` | não precisa |
-| PCalc 0.1.2 | `--expression`, declarado em `X-Perspicio-OpenExpression` | os dois | já publicado |
-| Perspicio UI 0.1.5, Perspicio Shell 0.2.0 | componentes QML; a Shell não chama o Scout | os componentes | não precisa |
-
-## O que depende de versões novas dos outros aplicativos
-
-| Recurso | Hoje, com as versões publicadas | Com o patch |
+| Projeto | O que oferece | O que o Scout usa |
 |---|---|---|
-| Ctrl+Enter num arquivo | o Fine abre a pasta | a pasta abre com o arquivo selecionado e à vista |
-| Enter num processo | o Pulse abre na Visão geral | abre em Processos, com o processo selecionado e à vista |
-| Enter num aplicativo da loja | a PStore abre na tela inicial | abre a página do aplicativo, também com a loja já aberta |
+| Fine 0.2.2 | `fine <pasta>`; `--select=<arquivo>`; favoritos em `~/.config/Perspicio/Fine.conf` | os três |
+| Pulse 0.1.3 | `--process=<PID>`; sem D-Bus nem biblioteca | `--process` |
+| PStore 0.1.9 | `--app=<identificador>`; catálogo SQLite em `~/.cache/Perspicio/PStore/catalog.db`; janela única | `--app` e o catálogo, só para leitura |
+| Vox 0.1.3 | `--working-directory=<pasta>`, declarado em `X-TerminalArgDir` | os dois |
+| PConfig 0.1.4 | `pconfig <seção>`; janela única | `pconfig <seção>` |
+| PCalc 0.1.2 | `--expression=<conta>` | `--expression` |
+| Perspicio UI 0.1.5, Perspicio Shell 0.2.0 | componentes QML; a Shell não chama o Scout | os componentes |
 
-Todo o resto funciona com as versões de hoje. Quando uma versão nova for instalada, o Scout percebe sozinho: nada precisa
-ser configurado nem atualizado nele.
+## A partir de que versão
+
+| Recurso | Precisa de | Com uma versão anterior |
+|---|---|---|
+| Ctrl+Enter mostra o arquivo selecionado | Fine 0.2.2 | o Fine abre a pasta |
+| Enter mostra o processo selecionado | Pulse 0.1.3 | o Pulse abre na Visão geral |
+| Enter abre a página do aplicativo | PStore 0.1.9 | a PStore abre na tela inicial |
+| Ctrl+Enter abre a conta | PCalc 0.1.2 | a ação não aparece |
+
+Quando uma versão nova é instalada, o Scout percebe sozinho: nada precisa ser configurado nem atualizado nele.
 
 ## O padrão para integrar um aplicativo
 
@@ -97,7 +96,7 @@ Pulse para o nome do aplicativo e a CPU. Se o Pulse publicar a biblioteca, só e
 
 ## Vox
 
-**Não precisa de patch.** O Scout lê `X-TerminalArgDir` em `vox.desktop` e passa a pasta num argumento só. O terminal abre
+O Scout lê `X-TerminalArgDir` em `vox.desktop` e passa a pasta num argumento só. O terminal abre
 ali com o interpretador da pessoa; o Scout não envia nenhum comando. Se a chave não existir, a integração se desliga.
 
 ## PConfig
@@ -113,24 +112,8 @@ leva a Energia, onde há um atalho para o módulo do KDE.
 
 ## PCalc
 
-O patch proposto na 0.2.0 saiu na PCalc 0.1.2: Ctrl+Enter abre a conta nela, sem gravar no histórico. Com uma versão
+Da 0.1.2 em diante, Ctrl+Enter abre a conta nela, sem gravar no histórico. Com uma versão
 anterior a ação não aparece, e o resto continua igual.
 
 O motor (`src/core`) é uma biblioteca interna, sem pacote nem D-Bus. O Scout tem um analisador próprio, pequeno, com as
 mesmas regras. Se a PCalc publicar o motor como biblioteca, basta trocar o corpo de `Calculation::of()`.
-
-## Aplicar os patches
-
-Cada um vale para a versão e o commit indicados na primeira tabela, com testes próprios. Num clone do projeto:
-
-```sh
-git apply fine-0.2.1-selecionar-arquivo.patch
-```
-
-```sh
-git apply pulse-0.1.2-abrir-processo.patch
-```
-
-```sh
-git apply pstore-0.1.8-abrir-aplicativo.patch
-```

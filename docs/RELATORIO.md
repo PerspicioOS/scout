@@ -5,8 +5,8 @@ histórico do repositório.
 
 **Em resumo:** os filtros, locais, processos, loja e terminal funcionam com os aplicativos publicados hoje, e nada da 0.2.0
 deixou de passar nos testes. Em repouso depois do uso comum são 23 MiB, e perto de 30 MiB depois de 100 ciclos com todos os
-filtros. **Três detalhes dependem de versões novas do Fine, do Pulse e da PStore** (veja
-[abaixo](#o-que-depende-de-outros-aplicativos)).
+filtros. **Três detalhes pedem Fine 0.2.2, Pulse 0.1.3 e PStore 0.1.9**, publicados logo depois
+(veja [abaixo](#o-que-depende-de-outros-aplicativos)).
 
 ## O que mudou
 
@@ -17,7 +17,7 @@ filtros. **Três detalhes dependem de versões novas do Fine, do Pulse e da PSto
 | Pulse | `@processos`, com PID, memória, CPU medida e ícone; Enter abre o Pulse |
 | PStore | `@loja` no catálogo local; oferta discreta quando a pesquisa comum não acha nada |
 | Vox | `@terminal` e Ctrl+Shift+Enter, com o argumento que o Vox já tem |
-| Patches | Fine 0.2.1, Pulse 0.1.2 e PStore 0.1.8; Vox, PConfig e PCalc não precisam |
+| Mudanças em outros aplicativos | Fine 0.2.2, Pulse 0.1.3 e PStore 0.1.9; Vox, PConfig e PCalc não precisaram |
 
 ## Testes
 
@@ -32,7 +32,7 @@ filtros. **Três detalhes dependem de versões novas do Fine, do Pulse e da PSto
 |---|---|---|
 | uso | 35 | abrir, digitar, setas, Enter, Esc, cliques, foco, instância única |
 | filtros | 32 | os novos recursos, com Fine 0.2.1, Pulse 0.1.2, PStore 0.1.8 e Vox 0.1.3 de verdade |
-| filtros, com os patches | 33 | o mesmo, com os três aplicativos compilados com os patches |
+| filtros, versões novas | 33 | o mesmo, com Fine 0.2.2, Pulse 0.1.3 e PStore 0.1.9, tirados dos pacotes oficiais |
 | integrações | 18 | contas, cópia, PConfig 0.1.4 e PCalc 0.1.2 |
 | regras | 10 | exclusões, arquivos criados, movidos e apagados |
 | shell | 8 | com a Perspicio Shell |
@@ -52,22 +52,15 @@ O que foi pedido em particular:
 | Cancelamento | 50 pesquisas seguidas nos processos e na loja: só a última responde; locais e troca de filtro à parte |
 | Privacidade | um teste barra no código a leitura dos argumentos de processos, rede, gravação e interpretadores de comandos |
 
-### Patches
+### Fine, Pulse e PStore
 
-Cada um foi compilado e testado numa cópia do repositório, no commit indicado em [INTEGRACOES.md](INTEGRACOES.md).
+As versões novas passam em todos os testes dos seus projetos, aqui e no GitHub Actions: Fine 5 de 5, Pulse 1 de 1 e PStore
+7 de 7, cada uma com casos novos para o recurso.
 
-| Projeto | Testes |
-|---|---|
-| Pulse | todos passam, com um caso novo |
-| PStore | 7 de 7, com um conjunto novo |
-| Fine | 4 de 5, com um caso novo |
-
-No Fine, `fine.safety` falha em `archiveRoundTripAndTraversal`: a compactação não termina no prazo nesta máquina. **A falha é
-a mesma sem o patch.** A causa não foi investigada.
-
-Também no Fine, `thumbnailMemoryCycles` falhou uma vez, com a máquina compilando ao mesmo tempo (três miniaturas lidas a
-mais). Não se repetiu: passou sozinho e em 4 execuções simultâneas com o patch e 4 sem ele. O patch não mexe em miniaturas,
-mas a causa não foi confirmada.
+- No Fine 0.2.1, o teste de compactação falhava com o PZip instalado: o Fine entregava o pedido a ele, e o teste esperava
+  pelo motor interno. Não era defeito do aplicativo. O teste foi corrigido na 0.2.2.
+- `thumbnailMemoryCycles`, também do Fine, falhou uma vez, com a máquina compilando ao mesmo tempo (três miniaturas lidas a
+  mais), e não se repetiu. A causa não foi confirmada.
 
 ## Memória
 
@@ -118,11 +111,11 @@ As duas versões, no mesmo dia, uma depois da outra e com a máquina parada (PSS
 
 | Recurso | Precisa de |
 |---|---|
-| Ctrl+Enter com o arquivo selecionado no Fine | Fine com `patches/fine-0.2.1-selecionar-arquivo.patch` |
-| Enter num processo já selecionado no Pulse | Pulse com `patches/pulse-0.1.2-abrir-processo.patch` |
-| Enter na página do aplicativo na PStore | PStore com `patches/pstore-0.1.8-abrir-aplicativo.patch` |
+| Ctrl+Enter com o arquivo selecionado no Fine | Fine 0.2.2 |
+| Enter num processo já selecionado no Pulse | Pulse 0.1.3 |
+| Enter na página do aplicativo na PStore | PStore 0.1.9 |
 
-Até lá, o Scout abre a pasta, o Pulse e a PStore, e a dica na linha diz exatamente isso.
+Com versões anteriores, o Scout abre a pasta, o Pulse e a PStore, e a dica na linha diz exatamente isso.
 
 ## Limitações
 
@@ -138,7 +131,6 @@ Até lá, o Scout abre a pasta, o Pulse e a PStore, e a dica na linha diz exatam
 
 ## Não verificado
 
-- A 0.3.0 instalada com o `apt` numa sessão real.
-- Os aplicativos com patch numa sessão real, fora do KWin virtual.
+- As integrações numa sessão real, fora do KWin virtual.
 - Leitores de tela.
 - Memória com o Baloo ativo.

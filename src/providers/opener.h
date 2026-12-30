@@ -23,7 +23,7 @@ public:
     virtual bool opensSettingsSection() const;
     virtual void openSettings(const QString &section);    // sem suporte a seções, abre a tela inicial
 
-    // PCalc: só quando a entrada .desktop dela declara X-Perspicio-OpenExpression=true (veja patches/)
+    // PCalc: só quando a entrada .desktop dela declara X-Perspicio-OpenExpression=true (PCalc 0.1.2)
     virtual bool opensExpression() const;
     virtual void openExpression(const QString &expression);
 

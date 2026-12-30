@@ -19,7 +19,8 @@
 ### Depende dos outros aplicativos
 
 - Selecionar o arquivo no Fine, o processo no Pulse e abrir a página do aplicativo na PStore precisam de versões novas
-  deles. As mudanças estão em `patches/`; até lá, o Scout abre a pasta, o Pulse e a PStore.
+  deles. Elas saíram logo depois: Fine 0.2.2, Pulse 0.1.3 e PStore 0.1.9. Com as anteriores, o Scout abre a pasta, o Pulse e a
+  PStore.
 
 ### Para quem escreve provedores
 

@@ -26,7 +26,7 @@ parser.add_argument("build")
 parser.add_argument("--shots", help="grava fotos da tela nesta pasta")
 parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos", "integracoes", "filtros", "alternado", "vida"), help="só uma parte (podem rodar ao mesmo tempo)")
 parser.add_argument("--pcalc", help="testa também com esta PCalc, 0.1.2 ou mais nova")
-parser.add_argument("--apps", help="pasta com fine/fine, pulse/pulse e pstore/pstore compilados com os patches de patches/")
+parser.add_argument("--apps", help="pasta com fine/fine, pulse/pulse e pstore/pstore em outras versões, no lugar dos instalados")
 parser.add_argument("--baloo", help="testa também com este indexador (…/libexec/kf6/baloo_file)")
 options = parser.parse_args()
 if os.geteuid() == 0:
@@ -785,7 +785,7 @@ def close_programs(*programs):
 
 
 def native_apps():
-    """Fine, Pulse e PStore de verdade: os instalados ou, com --apps, os compilados com os patches."""
+    """Fine, Pulse e PStore de verdade: os instalados ou, com --apps, os dessa pasta."""
     os.remove(APPS + "/fine.desktop")
     if options.apps:
         for app, extra in (("fine", "MimeType=inode/directory;\nX-Perspicio-SelectFile=true\n"), ("pulse", "X-Perspicio-ShowProcess=true\n"),
