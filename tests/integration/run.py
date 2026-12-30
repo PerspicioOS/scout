@@ -27,8 +27,8 @@ parser.add_argument("--shots", help="grava fotos da tela nesta pasta")
 parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos", "integracoes", "filtros", "alternado", "vida", "janelas", "novos", "conteudo", "loja", "versoes", "todos", "aberturas"), help="só uma parte (podem rodar ao mesmo tempo)")
 parser.add_argument("--pcalc", help="testa também com esta PCalc, 0.1.2 ou mais nova")
 parser.add_argument("--apps", help="pasta com fine/fine, pulse/pulse e pstore/pstore em outras versões, no lugar dos instalados")
-parser.add_argument("--ptext", help="com o --baloo: este PText aceita --line (patches/)")
-parser.add_argument("--backend", help="testa a loja também com este pstore-backend, com o contrato público (patches/)")
+parser.add_argument("--ptext", help="com o --baloo: este PText aceita --line (0.1.4 em diante)")
+parser.add_argument("--backend", help="testa a loja também com este pstore-backend, com o contrato público (PStore 0.1.10 em diante)")
 parser.add_argument("--baloo", help="testa também com este indexador (…/libexec/kf6/baloo_file)")
 options = parser.parse_args()
 if os.geteuid() == 0:
@@ -1338,7 +1338,9 @@ def loja():
             subprocess.check_call([backend, "index", catalog, "pt_BR"], stdout=subprocess.DEVNULL)
             with sqlite3.connect(catalog) as db:
                 api = db.execute("SELECT value FROM meta WHERE key='api'").fetchone()
-            check(f"{label}: api {api}", (api is not None) == (backend == options.backend))
+            print(f"{label}: api {api[0] if api else 'nenhuma, formato anterior ao contrato'}")
+            if backend == options.backend:
+                check(f"{label}: tem o contrato", api == ("1",))
             check(f"{label}: @loja encontra", look("@loja blender", "59-loja-" + ("nova" if api else "antiga")) >= rows(1), size(bar()))
             leave()
         shutil.copy(catalog, catalog + ".novo")    # a PStore também troca o arquivo inteiro

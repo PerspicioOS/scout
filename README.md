@@ -127,6 +127,8 @@ Outras palavras também servem: `@fotos` mostra `@imagens`.
   resultado, Enter procura lá.
 - **`@processos`** só olha os processos na hora da pesquisa. Nunca lê os argumentos deles, que podem ter senhas, e não
   encerra nada: isso é com o Pulse.
+- Em `@conteudo`, abrir o texto na linha e o PDF na página pede PText 0.1.4 e PPDF 0.1.2. Com versões anteriores, o arquivo abre
+  no início.
 - Selecionar o arquivo no Fine, o processo no Pulse e abrir a página do aplicativo na PStore pedem Fine 0.2.2, Pulse 0.1.3 e
   PStore 0.1.9. Com versões anteriores, o Scout abre só a pasta, o Pulse ou a PStore: veja
   [o que cada versão aceita](docs/INTEGRACOES.md#a-partir-de-que-versão).
@@ -219,13 +221,11 @@ qml            interface (Perspicio UI)
 data, assets   .desktop, início automático, D-Bus, AppStream e ícone
 tests          testes automáticos (ctest) e integração num KWin de verdade
 debian         empacotamento
-patches        mudanças propostas a outros aplicativos
 ```
 
 - [Arquitetura](docs/ARQUITETURA.md)
 - [Integração com os outros aplicativos](docs/INTEGRACOES.md)
 - [Padrão de integração, para novos aplicativos](docs/INTEGRATION-STANDARD.md)
-- [Patches para o PText, o PPDF e a PStore](patches/README.md)
 - [Como criar um provedor](docs/PROVEDORES.md)
 - [Testes, medições e limitações](docs/RELATORIO.md)
 - [Mudanças](CHANGELOG.md)

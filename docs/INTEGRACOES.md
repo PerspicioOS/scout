@@ -6,12 +6,12 @@ O que cada aplicativo oferece em 30/12/2026 e o que o Scout 0.4.0 usa. Nenhum de
 |---|---|---|
 | Fine 0.2.2 | `fine <pasta>`; `--select=<arquivo>`; favoritos em `~/.config/Perspicio/Fine.conf` | os três |
 | Pulse 0.1.3 | `--process=<PID>`; sem D-Bus nem biblioteca | `--process` |
-| PStore 0.1.9 | `--app=<identificador>`; catálogo SQLite em `~/.cache/Perspicio/PStore/catalog.db`; janela única | `--app` e o catálogo, só para leitura |
+| PStore 0.1.10 | `--app=<identificador>`; catálogo SQLite, com contrato público, em `~/.cache/Perspicio/PStore/catalog.db`; janela única | `--app` e o catálogo, só para leitura |
 | Vox 0.1.3 | `--working-directory=<pasta>`, declarado em `X-TerminalArgDir` | os dois |
 | PConfig 0.1.4 | `pconfig <seção>`; janela única | `pconfig <seção>` |
 | PCalc 0.1.2 | `--expression=<conta>` | `--expression` |
-| PPDF 0.1.1 | `--page <número>`; janela única | a página, se a entrada declarar (patch) |
-| PText 0.1.3 | arquivos; janela única | a linha, com o patch |
+| PPDF 0.1.2 | `--page=<número>`; janela única | a página |
+| PText 0.1.4 | `--line=<número>`; janela única | a linha |
 | KWin 6.3 | protocolo `org_kde_plasma_window_management` | a lista de janelas e a ativação |
 | KDE | `recently-used.xbel`, `kdeglobals` | arquivos recentes, só para leitura |
 | Perspicio UI 0.1.5, Perspicio Shell 0.2.0 | componentes QML; a Shell não chama o Scout | os componentes |
@@ -24,9 +24,9 @@ O que cada aplicativo oferece em 30/12/2026 e o que o Scout 0.4.0 usa. Nenhum de
 | Enter mostra o processo selecionado | Pulse 0.1.3 | o Pulse abre na Visão geral |
 | Enter abre a página do aplicativo | PStore 0.1.9 | a PStore abre na tela inicial |
 | Ctrl+Enter abre a conta | PCalc 0.1.2 | a ação não aparece |
-| `@conteudo` abre o PDF na página | PPDF com o [patch](../patches/README.md) | abre no início; a linha mostra a página |
-| `@conteudo` abre o texto na linha | PText com o [patch](../patches/README.md) | abre no início; a linha mostra o número |
-| `@loja` por um contrato estável | PStore com o [patch](../patches/README.md) | usa as tabelas atuais, conferidas antes |
+| `@conteudo` abre o PDF na página | PPDF 0.1.2 | abre no início; a linha mostra a página |
+| `@conteudo` abre o texto na linha | PText 0.1.4 | abre no início; a linha mostra o número |
+| `@loja` por um contrato estável | PStore 0.1.10 | usa as tabelas internas, conferidas antes |
 
 Quando uma versão nova é instalada, o Scout percebe sozinho: nada precisa ser configurado nem atualizado nele.
 
@@ -46,16 +46,16 @@ Situação em 30/12/2026. "Testado" é com o programa de verdade, num KWin virtu
 | Fine | anteriores | pastas e favoritos | Implementado e testado, com a entrada sem a declaração |
 | Pulse | 0.1.3 | processo selecionado | Implementado e testado |
 | Pulse | anteriores | abre na Visão geral | Implementado e testado (na 0.3.0 com o Pulse 0.1.2; agora, sem a declaração) |
-| PStore | 0.1.9 | `@loja` pelo formato atual, página do aplicativo | Implementado e testado |
-| PStore | 0.1.9 com o patch | `@loja` pelo contrato público | Testado; dependente de atualização externa |
+| PStore | 0.1.9 | `@loja` pelo formato anterior ao contrato, página do aplicativo | Implementado e testado |
+| PStore | 0.1.10 | `@loja` pelo contrato público, página do aplicativo | Implementado e testado |
 | PStore | futura, com outro contrato | avisa que não conhece a versão | Implementado e testado |
 | Vox | 0.1.3 | terminal na pasta | Implementado e testado |
 | PConfig | 0.1.4 | seção certa | Implementado e testado |
 | PCalc | 0.1.2 | conta aberta nela | Implementado e testado |
 | PPDF | 0.1.1 | abre o PDF no início | Implementado e testado |
-| PPDF | 0.1.1 com o patch | abre na página | Testado; dependente de atualização externa |
+| PPDF | 0.1.2 | abre na página, também com o documento já aberto | Implementado e testado |
 | PText | 0.1.3 | abre o texto no início | Implementado e testado |
-| PText | 0.1.3 com o patch | abre na linha | Testado; dependente de atualização externa |
+| PText | 0.1.4 | abre na linha, também com o PText já aberto | Implementado e testado |
 | Perspicio Shell | 0.2.0 | dock e barra superior fora de `@janelas` | Implementado e testado |
 | KWin | 6.3 | `@janelas` | Implementado e testado; na sessão real, pendente de validação |
 | Baloo | 6.13 | nomes, tipos e conteúdo | Implementado e testado; na sessão real, pendente de validação |
@@ -120,10 +120,11 @@ Pulse para o nome do aplicativo e a CPU. Se o Pulse publicar a biblioteca, só e
 
 ### O contrato do catálogo
 
-Até a 0.1.9, as tabelas do catálogo são internas da PStore. O caminho proposto, no [patch](../patches/README.md):
+Até a 0.1.9, o catálogo só tinha as tabelas internas da PStore. Da 0.1.10 em diante, há um
+[contrato público](https://github.com/PerspicioOS/pstore/blob/main/docs/CATALOGO.md):
 
 - a PStore grava `api = 1` na tabela `meta` e cria a visão `api1_apps`, com só o que é público;
-- o Scout lê `api` primeiro. Com `1`, usa a visão. Sem a chave, confere se as tabelas e colunas do formato atual existem e o usa.
+- o Scout lê `api` primeiro. Com `1`, usa a visão. Sem a chave, confere se as tabelas e colunas do formato anterior existem e o usa.
   Com outro número, não interpreta nada;
 - as tabelas internas ficam livres para mudar.
 

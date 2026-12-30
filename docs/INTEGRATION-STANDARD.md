@@ -33,8 +33,8 @@ uma versão modificada pela distribuição pode ter o recurso, ou não. A linha 
 | `X-Perspicio-ShowProcess` | Pulse 0.1.3 | `--process=<PID>` |
 | `X-Perspicio-ShowApp` | PStore 0.1.9 | `--app=<identificador>` |
 | `X-Perspicio-OpenExpression` | PCalc 0.1.2 | `--expression=<conta>` |
-| `X-Perspicio-OpenPage` | PPDF, com o patch | `--page=<número> <arquivo>` |
-| `X-Perspicio-OpenLine` | PText, com o patch | `--line=<número> <arquivo>` |
+| `X-Perspicio-OpenPage` | PPDF 0.1.2 | `--page=<número> <arquivo>` |
+| `X-Perspicio-OpenLine` | PText 0.1.4 | `--line=<número> <arquivo>` |
 | `X-TerminalArgDir` (do KDE) | Vox 0.1.3 | o valor da chave é a opção, como `--working-directory=` |
 
 Páginas e linhas começam em 1.

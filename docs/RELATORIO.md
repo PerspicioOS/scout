@@ -22,9 +22,9 @@ falta validar é o uso numa sessão real.
 | Memória com o nome da medida; PSS e USS conforme o Pulse | Implementado e testado |
 | Fine `--select`, Pulse `--process`, PStore `--app` | Implementado e testado, com Fine 0.2.2, Pulse 0.1.3 e PStore 0.1.9 |
 | Leitura da loja pelo formato atual | Implementado e testado |
-| Leitura da loja pelo contrato público | Implementado e testado; dependente de atualização externa (PStore) |
-| Abrir o texto na linha | Implementado e testado; dependente de atualização externa (PText) |
-| Abrir o PDF na página | Implementado e testado; dependente de atualização externa (PPDF) |
+| Leitura da loja pelo contrato público | Implementado e testado, com a PStore 0.1.10 |
+| Abrir o texto na linha | Implementado e testado, com o PText 0.1.4 |
+| Abrir o PDF na página | Implementado e testado, com o PPDF 0.1.2 |
 | `@janelas` e `@conteudo` na sessão da pessoa | Implementado e pendente de validação: exige instalar o pacote |
 | Endereço oficial do mantenedor | Indisponível: veja [abaixo](#metadados-do-pacote) |
 
@@ -54,6 +54,10 @@ falta validar é o uso numa sessão real.
 | versões | 6 | Fine trocado de versão e Pulse removido, com o Scout aberto |
 | atalhos | 5 | tecla personalizada e conflito com outro programa |
 | monitores | 4 | dois monitores, com escalas de 150 % e 100 % |
+
+Depois saíram o PText 0.1.4, o PPDF 0.1.2 e a PStore 0.1.10. Com os pacotes oficiais deles e o do Scout 0.4.0, as partes
+"filtros, aplicativos instalados", "conteúdo" e "loja" foram repetidas sem falhas. Entrou também o caso do PPDF com o
+documento já aberto, que até a 0.1.1 ignorava a página pedida.
 
 O que foi pedido em particular:
 
@@ -142,9 +146,6 @@ entra em `debian/control`, `debian/copyright` e `debian/changelog`.
 
 | Projeto | O que falta |
 |---|---|
-| PText | incorporar o [patch](../patches/README.md) da linha |
-| PPDF | incorporar a declaração da página |
-| PStore | incorporar o contrato do catálogo |
 | Projeto | definir um endereço de contato |
 
 ## Limitações

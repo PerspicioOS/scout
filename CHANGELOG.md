@@ -23,8 +23,9 @@
 
 ### Depende dos outros aplicativos
 
-- Abrir o texto na linha encontrada (PText), o PDF na página (PPDF) e o contrato do catálogo (PStore) têm patches prontos
-  em `patches/`. Sem eles, o arquivo abre no início e a loja usa o formato atual.
+- Abrir o texto na linha encontrada (PText), o PDF na página (PPDF) e o contrato do catálogo (PStore) dependem de
+  versões novas deles. Elas saíram logo depois: PText 0.1.4, PPDF 0.1.2 e PStore 0.1.10. Com as anteriores, o arquivo abre no
+  início e a loja usa o formato antigo.
 
 ### Para quem escreve provedores e aplicativos
 
