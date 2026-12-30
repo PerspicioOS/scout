@@ -5,11 +5,16 @@
 #include "providers/opener.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QFile>
 #include <QPluginLoader>
 #include <QStandardPaths>
 
 using namespace Qt::StringLiterals;
+
+namespace {
+constexpr qint64 OldAfter = 30 * 24 * 3600;    // segundos
+}
 
 StoreProvider::StoreProvider(Opener *opener, QObject *parent)
     : SearchProvider(parent)
@@ -76,13 +81,19 @@ void StoreProvider::search(const SearchQuery &query, quint64 ticket)
         worker->load();
         QList<StoreMatch> matches;
         const StoreBackend::State state = worker->backend ? worker->backend->find(file, text, limit, *cancelled, &matches)
-                                                          : StoreBackend::State::Unusable;
+                                                          : StoreBackend::State::Damaged;
         if (state == StoreBackend::State::Cancelled)
             return;
+        const qint64 updated = state == StoreBackend::State::Ready && worker->backend ? worker->backend->updated() : 0;
+        const bool old = updated > 0 && QDateTime::currentSecsSinceEpoch() - updated > OldAfter;
         // O destruidor espera esta linha terminar, então "this" continua válido aqui
-        QMetaObject::invokeMethod(this, [this, cancelled, ticket, state, matches] {
-            if (!*cancelled)
-                emit found(ticket, state == StoreBackend::State::Ready ? describe(matches) : QList<SearchResult>{notice(state)}, true);
+        QMetaObject::invokeMethod(this, [this, cancelled, ticket, state, matches, old] {
+            if (*cancelled)
+                return;
+            QList<SearchResult> results = describe(matches);
+            if (state != StoreBackend::State::Ready || old)
+                results.append(notice(state));
+            emit found(ticket, results, true);
         }, Qt::QueuedConnection);
     });
 }
@@ -117,9 +128,13 @@ SearchResult StoreProvider::notice(StoreBackend::State state) const
     result.score = 1;
     result.firm = false;
     result.title = tr("Abrir a PStore");
-    result.subtitle = state == StoreBackend::State::Missing ? tr("O catálogo ainda não existe: ela o cria ao abrir")
-        : state == StoreBackend::State::Busy                ? tr("O catálogo está sendo atualizado")
-                                                            : tr("O catálogo não pôde ser lido pelo Scout");
+    switch (state) {
+    case StoreBackend::State::Missing: result.subtitle = tr("O catálogo ainda não existe: ela o cria ao abrir"); break;
+    case StoreBackend::State::Busy: result.subtitle = tr("O catálogo está sendo atualizado"); break;
+    case StoreBackend::State::Incompatible: result.subtitle = tr("O catálogo é de uma versão que este Scout não conhece"); break;
+    case StoreBackend::State::Ready: result.subtitle = tr("O catálogo não é atualizado há mais de 30 dias"); break;
+    default: result.subtitle = tr("O catálogo está danificado: ela o refaz ao abrir");
+    }
     return result;
 }
 

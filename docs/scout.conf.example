@@ -20,3 +20,10 @@
 # Entre duas pastas, vale a regra mais específica. Só a pasta Trabalho, por exemplo:
 #Exclude=~
 #Include=~/Trabalho
+
+[Content]
+
+# @conteudo usa o índice do KDE (Baloo). Com true, o Scout também lê na hora os arquivos de texto que o índice
+# não alcança: código-fonte, pastas acrescentadas ou, sem o índice, todos os textos. Só com @conteudo, até 2000
+# arquivos de 1 MiB por pesquisa, nas mesmas pastas permitidas acima. PDF e documentos continuam só pelo índice.
+#ReadTextFiles=true

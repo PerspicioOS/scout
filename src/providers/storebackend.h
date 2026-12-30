@@ -26,7 +26,8 @@ public:
     enum class State {
         Ready,
         Missing,       // a PStore ainda não criou o catálogo
-        Unusable,      // danificado, ou de uma versão com outro formato
+        Damaged,       // não é um SQLite legível
+        Incompatible,  // de uma versão da PStore com outro contrato
         Busy,          // a PStore está gravando
         Cancelled,
     };
@@ -34,8 +35,10 @@ public:
     // Os melhores para o texto digitado, na ordem de relevância da própria PStore
     virtual State find(const QString &file, const QString &text, int limit, const std::atomic_bool &cancelled,
                        QList<StoreMatch> *matches) = 0;
+    // Última gravação do catálogo consultado, em segundos desde 1970; 0 = desconhecida
+    virtual qint64 updated() const { return 0; }
     virtual void close() = 0;
 };
 
-#define ScoutStoreBackend_iid "org.perspicioos.Scout.StoreBackend/1"
+#define ScoutStoreBackend_iid "org.perspicioos.Scout.StoreBackend/2"
 Q_DECLARE_INTERFACE(StoreBackend, ScoutStoreBackend_iid)

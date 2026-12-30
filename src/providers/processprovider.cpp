@@ -64,6 +64,7 @@ void ProcessProvider::search(const SearchQuery &query, quint64 ticket)
         QList<ProcessTable::Process> processes = table.find(words, limit, *cancelled, &partial);
         if (*cancelled)
             return;
+        table.refine(&processes, ProcessTable::preferredMetric(), *cancelled);
         report(processes, processes.isEmpty(), partial);
         if (processes.isEmpty())
             return;
@@ -102,8 +103,11 @@ QList<SearchResult> ProcessProvider::describe(const QList<ProcessTable::Process>
         SearchResult result;
         result.key = "process:"_L1 + QString::number(process.pid) + u'/' + QString::number(process.start);
         result.title = process.name;
-        QStringList parts{tr("PID %1").arg(process.pid),
-                          tr("%1 de memória").arg(locale.formattedDataSize(process.memory, 1, QLocale::DataSizeIecFormat))};
+        QStringList parts{tr("PID %1").arg(process.pid)};
+        // Sempre com o nome da medida: o mesmo programa tem números bem diferentes em cada uma
+        const QString metric = process.metric == ProcessTable::Metric::Pss ? u"PSS"_s : process.metric == ProcessTable::Metric::Uss ? u"USS"_s : u"RSS"_s;
+        parts.append(process.memory < 0 ? tr("memória indisponível")
+                                        : metric + u' ' + locale.formattedDataSize(process.memory, 1, QLocale::DataSizeIecFormat));
         if (process.cpu >= 0)
             parts.append(tr("CPU %1%").arg(locale.toString(process.cpu, 'f', 1)));
         if (!owner.name.isEmpty() && owner.name.compare(process.name, Qt::CaseInsensitive) != 0)

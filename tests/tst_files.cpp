@@ -100,6 +100,98 @@ class TestFiles : public QObject
 private slots:
     void init() { dir = std::make_unique<QTemporaryDir>(); }
 
+    // Pelo nome, com a base MIME do sistema
+    void fileTypes_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QList<int>>("kinds");
+        const auto row = [](const char *name, const QList<FileKind> &kinds) {
+            QList<int> list;
+            for (const FileKind kind : kinds)
+                list.append(int(kind));
+            QTest::newRow(name) << QString::fromUtf8(name) << list;
+        };
+        using K = FileKind;
+        row("contrato.pdf", {K::Pdf, K::Documents});
+        row("CONTRATO.PDF", {K::Pdf, K::Documents});
+        row("praia.jpg", {K::Images});
+        row("praia.webp", {K::Images});
+        row("desenho.svg", {K::Images});
+        row("viagem.mp4", {K::Videos});
+        row("viagem.mkv", {K::Videos});
+        row("rock.mp3", {K::Music});
+        row("rock.flac", {K::Music});
+        row("lista.m3u", {});
+        row("relatório.docx", {K::Documents});
+        row("relatório.odt", {K::Documents});
+        row("tabela.xlsx", {K::Documents});
+        row("tabela.ods", {K::Documents});
+        row("aula.pptx", {K::Documents});
+        row("aula.odp", {K::Documents});
+        row("nota.txt", {K::Documents, K::Text});
+        row("nota.md", {K::Documents, K::Text});
+        row("dados.csv", {K::Documents, K::Text});
+        row("main.cpp", {K::Code, K::Text});
+        row("main.py", {K::Code, K::Text});
+        row("app.ts", {K::Code, K::Text});
+        row("Bar.qml", {K::Code, K::Text});
+        row("Makefile", {K::Code, K::Text});
+        row("CMakeLists.txt", {K::Code, K::Text});
+        row("pacote.tar.gz", {});
+        row("programa.exe", {});
+        row("sem extensao", {});
+        row("arquivo.inventada", {});
+    }
+    void fileTypes()
+    {
+        QFETCH(QString, name);
+        QFETCH(QList<int>, kinds);
+        FileTypes types;
+        for (const FileKind kind : {FileKind::Pdf, FileKind::Images, FileKind::Videos, FileKind::Music, FileKind::Documents, FileKind::Code, FileKind::Text})
+            QVERIFY2(types.matches(kind, name) == kinds.contains(int(kind)), qPrintable(u"%1 tipo %2"_s.arg(name).arg(int(kind))));
+        QCOMPARE(types.consulted(), 1);
+        QVERIFY(types.matches(FileKind::Any, name) && types.matches(FileKind::Files, name));
+    }
+
+    // Os filtros de tipo usam a mesma leitura: as pastas não são lidas de novo a cada um
+    void typeFilters()
+    {
+        for (const char *name : {"viagem.pdf", "viagem.jpg", "viagem.mp4", "viagem.mp3", "viagem.odt", "viagem.py", "viagem.zip"})
+            touch(u"Coisas/"_s + QString::fromLatin1(name));
+        QVERIFY(QDir(dir->path()).mkpath(u"viagem.jpg.pasta/viagem.png"_s));    // uma pasta com nome de imagem
+        FakeOpener opener;
+        FilesProvider provider(&opener);
+        FakeIndex index;
+        const auto ask = [&](const char *filter) {
+            QSignalSpy found(&provider, &SearchProvider::found);
+            provider.search({u"viagem"_s, {u"viagem"_s}, QString::fromLatin1(filter)}, 1);
+            for (int i = 0; i < 300 && (found.isEmpty() || !found.constLast().at(2).toBool()); ++i)
+                QTest::qWait(10);
+            QStringList names;
+            for (const SearchResult &result : found.isEmpty() ? QList<SearchResult>() : found.constLast().at(1).value<QList<SearchResult>>())
+                names.append(result.title);
+            names.sort();
+            return names.join(u' ');
+        };
+        const auto all = [&] {
+            QCOMPARE(ask("pdf"), u"viagem.pdf"_s);
+            QCOMPARE(ask("imagens"), u"viagem.jpg"_s);
+            QCOMPARE(ask("videos"), u"viagem.mp4"_s);
+            QCOMPARE(ask("musicas"), u"viagem.mp3"_s);
+            QCOMPARE(ask("documentos"), u"viagem.odt viagem.pdf"_s);
+            QCOMPARE(ask("codigo"), u"viagem.py"_s);
+            QCOMPARE(ask("arquivos").split(u' ').size(), 7);
+        };
+        provider.setSource(rules(), nullptr);
+        all();
+        // E com as respostas de um índice, que devolve tudo misturado
+        for (const char *name : {"pdf", "jpg", "mp4", "mp3", "odt", "py", "zip"})
+            index.paths.append(dir->filePath(u"Coisas/viagem."_s + QString::fromLatin1(name)));
+        index.paths.append(dir->filePath(u"viagem.jpg.pasta/viagem.png"_s));
+        provider.setSource(rules(), &index);
+        all();
+    }
+
     void accentsAndCase()
     {
         touch(u"Documentos/Relatório ANUAL.pdf"_s);

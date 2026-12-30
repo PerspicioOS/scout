@@ -1,3 +1,19 @@
+scout (0.4.0) unstable; urgency=medium
+
+  * Pesquisa dentro dos documentos com @conteudo, pelo indice do Baloo.
+  * Janelas abertas com @janelas, pelo protocolo do KWin.
+  * Arquivos recentes com @recentes, pelo registro do KDE.
+  * Filtros por tipo: documentos, pdf, imagens, videos, musicas e codigo.
+  * Conversor de unidades na pesquisa comum e com @converter.
+  * Lista de filtros agrupada por assunto.
+  * Memoria dos processos sempre identificada como RSS, PSS ou USS.
+  * O catalogo da PStore e lido por um contrato publico, com o formato antigo
+    como alternativa.
+  * Construcao: libkf6archive-dev, libwayland-dev, libwayland-bin, pkgconf e
+    plasma-wayland-protocols.
+
+ -- Perspicio OS <contato@perspicio.invalid>  Wed, 30 Dec 2026 09:00:00 -0300
+
 scout (0.3.0) unstable; urgency=medium
 
   * Filtros opcionais com @: apps, arquivos, pastas, locais, config, loja,

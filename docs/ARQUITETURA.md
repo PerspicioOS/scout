@@ -11,18 +11,24 @@ Um processo por sessão, com três camadas. A de cima conhece a de baixo, nunca 
  src/search   SearchEngine ───── ResultsModel
                 │
  src/providers  ├─ CalculatorProvider ──── Calculation (analisador próprio)
+                ├─ UnitsProvider ───────── UnitConversion (tabela de medidas)
                 ├─ ApplicationsProvider ── KService (KSycoca)
                 ├─ SettingsProvider ────── seções do PConfig
                 ├─ PlacesProvider ──────── pastas padrão, favoritos do Fine, scout.conf
                 ├─ FilesProvider ──────── linha de trabalho
                 │                           ├─ PathRules + MountTable (o que pode ser visto)
                 │                           ├─ scout-baloo.so (índice do Baloo, se ligado)
-                │                           └─ LocalIndex (leitura limitada das pastas autorizadas)
+                │                           ├─ LocalIndex (leitura limitada das pastas autorizadas)
+                │                           └─ FileTypes (o tipo, pelo nome)
+                ├─ ContentProvider ─────── o mesmo FileAccess + scout-content.so  só com @conteudo
+                ├─ RecentProvider ──────── o mesmo FileAccess + registro do KDE   só com @recentes
+                ├─ WindowProvider ──────── KWinWindows (protocolo do KWin)        só com @janelas
                 ├─ ProcessProvider ─────── ProcessTable (/proc)           só com @processos
                 ├─ StoreProvider ───────── scout-store.so (catálogo)      só com @loja
                 └─ FiltersProvider ─────── a lista de filtros e os avisos  só com @
 
-                Opener ─ o único lugar que abre outros programas e confere o que eles aceitam
+                Opener ─ o único lugar que abre outros programas
+                Integrations ─ o que cada aplicativo instalado declara aceitar
 ```
 
 ## O caminho de uma tecla
@@ -58,6 +64,9 @@ pesquisa anterior é cancelada e a lista é esvaziada. Com um filtro, a lista de
 
 Escolher um filtro não abre nada: o resultado traz `completion`, e a barra põe esse texto no campo, com o cursor no fim.
 
+A lista de `@` segue a ordem da tabela. A primeira linha de cada grupo leva o nome dele à direita (`caption`): não há linhas de
+título, então a lista não cresce e as setas passam só pelos filtros. Cada filtro tem outras palavras que o encontram.
+
 ## Relevância
 
 Cada palavra vale 100 (nome igual), 90 (começo do nome), 75 (começo de uma palavra) ou 45 (no meio); a nota é a
@@ -67,7 +76,7 @@ de profundidade tira 2, até 12.
 
 | Pontos | O que é |
 |---|---|
-| 200 | uma conta com resultado, ou que não pode ser feita (divisão por zero) |
+| 200 | uma medida convertida, uma conta com resultado, ou que não pode ser feita (divisão por zero) |
 | 120 / 110 / 95 | aplicativo: nome exato / começo do nome / começo de palavra |
 | 115 | configuração com o nome exato |
 | 100 / 90 / 75 | arquivo: nome exato / começo / começo de palavra, menos a profundidade |
@@ -85,6 +94,11 @@ descendente escrito para isso: nada é executado, interpretado nem passado a out
 caracteres e de 64 níveis. Os números são `long double`, que em PCs tem 64 bits de precisão (cerca de 19 algarismos);
 mostram-se 16. Por que não o motor da PCalc: [INTEGRACOES.md](INTEGRACOES.md).
 
+## Medidas
+
+`UnitConversion` reconhece número, unidade, "em" (ou "para") e unidade, e só entre grandezas iguais. Uma frase que não tenha
+essa forma inteira é uma pesquisa comum. O cálculo é em `long double`, com fatores exatos.
+
 ## Locais e terminal
 
 `PlacesProvider` lê as pastas uma vez, em outra linha, quando a barra vai abrir. A chave de um local é a mesma que o
@@ -98,10 +112,37 @@ pertence (pelo *cgroup* que o Plasma cria). São no máximo 8192 processos e 500
 segundo depois, os que estão na lista são lidos de novo, a CPU é calculada e os que terminaram somem. Não há terceira leitura
 nem relógio. Um PID reaproveitado por outro processo é reconhecido pela hora de início.
 
+O nome da medida de memória vem sempre junto. PSS e USS, se escolhidas no Pulse, são lidas de `smaps_rollup` só para os
+processos da lista, em até 200 ms: ler de todos custaria segundos.
+
+## Conteúdo
+
+1. O plugin do Baloo devolve até 200 documentos com as palavras. Cada um passa por `PathRules`, como qualquer arquivo.
+2. A lista aparece. Depois, `scout-content.so` procura o trecho nos 12 primeiros, em até 2,5 s, e as linhas se completam.
+3. Se `ReadTextFiles=true`, os textos que o índice não alcança são lidos na hora, com limite de 2000 arquivos, 1 MiB cada, 64 MiB
+   no total e 3 s.
+
+Nenhum documento é carregado inteiro: textos são lidos em blocos, e os do Office e do LibreOffice, descompactados aos poucos, com
+um leitor de XML que não expande entidades. PDF passa pelo `pdftotext`, num processo com limite de memória e de tempo. Nada é
+guardado em disco. Uma tecla nova cancela tudo isso.
+
+## Recentes
+
+`RecentFiles` lê o `recently-used.xbel` em outra linha e o guarda enquanto a data e o tamanho dele não mudam. Antes, confere se
+a pessoa desligou o histórico, no KDE ou nas atividades do Plasma. Cada arquivo é conferido por `PathRules::check`.
+
+## Janelas
+
+`KWinWindows` usa o protocolo `org_kde_plasma_window_management` numa conexão própria com o KWin, aberta na primeira pesquisa e
+fechada 400 ms depois da última. O pedido de ativação é o mesmo de uma barra de tarefas: o KWin restaura a janela, troca de área
+de trabalho e dá o foco. A barra fecha antes, e nada do Scout pede o foco de volta. A permissão está em
+[INTEGRACOES.md](INTEGRACOES.md#janelas).
+
 ## Loja
 
 O catálogo é um banco SQLite da PStore, aberto só para leitura pelo plugin `scout-store.so`. Cada consulta tem limite de
-itens e para no meio se a pessoa continuar digitando. Se a PStore trocar o arquivo, ele é reaberto. O banco é fechado junto
+itens e para no meio se a pessoa continuar digitando. Se a PStore trocar o arquivo, ele é reaberto. O formato é conferido uma vez por
+abertura: contrato público, tabelas atuais ou desconhecido. O banco é fechado junto
 com a liberação de memória, depois que a barra fecha; a biblioteca, uma vez carregada, continua mapeada.
 
 ## Arquivos

@@ -6,12 +6,10 @@
 #include "search/filters.h"
 #include "search/text.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QMimeDatabase>
-#include <QPluginLoader>
+#include <QHash>
 #include <QThread>
 
 #include <algorithm>
@@ -19,126 +17,46 @@
 using namespace Qt::StringLiterals;
 
 namespace {
-constexpr int VerifyAfter = 2000;     // ms entre duas conferências das pastas, com a barra aberta
 constexpr int Steps = 4;              // etapas de leitura por pesquisa (LocalIndex::Limits::milliseconds cada)
 constexpr int Rest = 100;             // ms de descanso do disco entre elas
 constexpr int Candidates = 400;       // respostas pedidas ao índice externo
 }
 
-FilesProvider::FilesProvider(Opener *opener, QObject *parent)
+FilesProvider::FilesProvider(Opener *opener, std::shared_ptr<FileAccess> files, QObject *parent)
     : SearchProvider(parent)
     , m_opener(opener)
-    , m_worker(std::make_shared<Worker>())
+    , m_files(files ? std::move(files) : std::make_shared<FileAccess>())
 {
-    m_pool.setMaxThreadCount(1);
-    m_pool.setExpiryTimeout(5000);
-    m_pool.setThreadPriority(QThread::LowPriority);
 }
 
 FilesProvider::~FilesProvider()
 {
     cancel();
-    m_pool.waitForDone();
+    m_files->pool.waitForDone();
 }
 
 void FilesProvider::setSource(std::shared_ptr<PathRules> rules, FileBackend *backend, LocalIndex::Limits limits)
 {
     cancel();
-    m_pool.waitForDone();
-    m_worker->fixed = true;
-    m_worker->rules = std::move(rules);
-    m_worker->limits = limits;
-    m_worker->backend = backend;
-    m_worker->backendLoaded = true;
-    m_worker->local.reset();
-    m_worker->opened = true;
-}
-
-void FilesProvider::Worker::loadBackend()
-{
-    if (backendLoaded)
-        return;
-    backendLoaded = true;
-    // Na pasta de compilação, o plugin fica ao lado do programa
-    const QStringList folders{QCoreApplication::applicationDirPath(), QStringLiteral(SCOUT_PLUGIN_DIR)};
-    for (const QString &folder : folders) {
-        const QString file = folder + "/scout-baloo.so"_L1;
-        if (!QFile::exists(file))
-            continue;
-        QPluginLoader loader(file);
-        backend = qobject_cast<FileBackend *>(loader.instance());
-        if (backend)
-            break;
-        qWarning("Baloo: %s", qPrintable(loader.errorString()));
-    }
-}
-
-// Uma conferência por abertura da barra: o que mudou nas configurações e nos discos vale a partir dela
-void FilesProvider::Worker::prepare()
-{
-    const bool first = opened.exchange(false);
-    if (first) {
-        loadBackend();
-        backendUsable = backend && backend->available();
-        if (!fixed) {
-            // Regras novas: os nomes lidos com as antigas não servem mais
-            if (!rules || rules->signature() != PathRules::currentSignature() || !(rules->mounts() == MountTable::current())) {
-                rules = PathRules::load();
-                local.reset();
-            }
-        }
-    }
-    if (first || verified.hasExpired(VerifyAfter)) {
-        rules->forgetFolders();
-        if (local)
-            local->verify();
-        verified.start();
-    }
-}
-
-LocalIndex *FilesProvider::Worker::index(const QByteArrayList &roots)
-{
-    if (!local || localRoots != roots) {
-        local = std::make_unique<LocalIndex>(rules, roots, limits);
-        localRoots = roots;
-    }
-    return local.get();
+    m_files->setSource(std::move(rules), backend, limits);
 }
 
 // Transforma em resultados os primeiros que existem e são permitidos. Recebe mais do que o limite: o que foi
 // apagado ou excluído dá lugar ao seguinte.
-QList<SearchResult> FilesProvider::Worker::describe(const QList<FileMatch> &matches, int limit, FileKind kind,
-                                                    bool terminal) const
+static QList<SearchResult> describe(FileAccess::Worker &worker, const QList<FileMatch> &matches, int limit, FileKind kind,
+                                    bool terminal)
 {
-    const QMimeDatabase mimes;
     QList<SearchResult> results;
     for (const FileMatch &match : matches) {
         if (results.size() == limit)
             break;
-        const PathRules::Target target = rules->check(match.path);
-        if (!target.valid || (kind != FileKind::Any && target.folder != (kind == FileKind::Folders)))
+        const PathRules::Target target = worker.rules->check(match.path);
+        if (!target.valid || (kind != FileKind::Any && target.folder != FileTypes::folders(kind)))
             continue;
-        SearchResult result;
-        result.key = "file:"_L1 + match.path;
-        result.target = match.path;
-        result.title = match.path.sliced(match.path.lastIndexOf(u'/') + 1);
-        result.score = match.score;
         QString type;
-        if (target.folder) {
-            result.icon = u"folder"_s;
-            type = tr("Pasta");
-        } else {
-            // Só pela extensão: o conteúdo do arquivo não é lido. Pelo nome, e não pelo caminho, o Qt nem
-            // consulta o disco.
-            const QMimeType mime = mimes.mimeTypeForFile(result.title, QMimeDatabase::MatchExtension);
-            result.icon = mime.iconName();
-            type = mime.isDefault() ? tr("Arquivo") : mime.comment();
-        }
+        SearchResult result = FileAccess::describe(match.path, target.folder, terminal, &type);
+        result.score = match.score;
         result.subtitle = type + u" — "_s + PathRules::display(QFileInfo(match.path).path());
-        result.copy = match.path;
-        result.alternate = true;
-        result.terminal = terminal;
-        result.hint = Opener::placeHint(terminal);
         results.append(result);
     }
     return results;
@@ -149,22 +67,24 @@ static void sortByScore(QList<FileMatch> &matches)
     std::stable_sort(matches.begin(), matches.end(), [](const FileMatch &a, const FileMatch &b) { return a.score > b.score; });
 }
 
-QList<FileMatch> FilesProvider::Worker::external(const QStringList &words, int limit, FileKind kind,
-                                                 const std::atomic_bool &cancelled, bool *partial)
+static QList<FileMatch> external(FileAccess::Worker &worker, const QStringList &words, int limit, FileKind kind,
+                                 const std::atomic_bool &cancelled, bool *partial)
 {
-    const QStringList paths = backend->candidates(words, Candidates, kind, cancelled);
+    PathRules *rules = worker.rules.get();
+    const QStringList paths = worker.backend->candidates(words, Candidates, kind, cancelled);
     QList<FileMatch> matches;
     const qsizetype homeLevels = QDir::homePath().count(u'/');
     for (const QString &path : paths) {
-        const int points = Text::fileNameScore(words, Text::folded(path.sliced(path.lastIndexOf(u'/') + 1)));
+        const QString name = path.sliced(path.lastIndexOf(u'/') + 1);
+        const int points = Text::fileNameScore(words, Text::folded(name));
         // O índice tem as regras dele; as do Scout valem também aqui
-        if (points == 0 || !rules->allows(rules->normalized(QFile::encodeName(path))))
+        if (points == 0 || !worker.types.matches(kind, name) || !rules->allows(rules->normalized(QFile::encodeName(path))))
             continue;
         const int depth = int(qMax<qsizetype>(0, path.count(u'/') - homeLevels - 1));
         matches.append({path, false, qMax(1, points - qMin(12, depth * 2))});
     }
     // Resposta cortada só importa se faltou o que mostrar
-    *partial = !backend->settled() || (paths.size() >= Candidates && matches.size() < limit);
+    *partial = !worker.backend->settled() || (paths.size() >= Candidates && matches.size() < limit);
     sortByScore(matches);
     // O índice não diz o que é pasta: consulta o disco só para os melhores, ou até achar o bastante do tipo pedido
     if (kind == FileKind::Any && matches.size() > limit * 4)
@@ -179,7 +99,7 @@ QList<FileMatch> FilesProvider::Worker::external(const QStringList &words, int l
         }
         const PathRules::Target target = rules->check(match.path);
         match.folder = target.folder;
-        if (kind != FileKind::Any && (!target.valid || target.folder != (kind == FileKind::Folders))) {
+        if (kind != FileKind::Any && (!target.valid || target.folder != FileTypes::folders(kind))) {
             match.score = 0;
             continue;
         }
@@ -192,19 +112,30 @@ QList<FileMatch> FilesProvider::Worker::external(const QStringList &words, int l
     return matches;
 }
 
+// Os filtros de tipo são a mesma pesquisa, com uma peneira a mais
+static FileKind kindOf(const QString &filter)
+{
+    static const QHash<QString, FileKind> kinds{
+        {Filters::Files, FileKind::Files},   {Filters::Folders, FileKind::Folders}, {Filters::Pdf, FileKind::Pdf},
+        {Filters::Images, FileKind::Images}, {Filters::Videos, FileKind::Videos},   {Filters::Music, FileKind::Music},
+        {Filters::Documents, FileKind::Documents}, {Filters::Code, FileKind::Code},
+    };
+    return kinds.value(filter, FileKind::Any);
+}
+
 bool FilesProvider::serves(const QString &filter) const
 {
-    return filter.isEmpty() || filter == Filters::Files || filter == Filters::Folders
+    return filter.isEmpty() || kindOf(filter) != FileKind::Any
         || (filter == Filters::Terminal && m_opener->hasTerminal());
 }
 
 void FilesProvider::search(const SearchQuery &query, quint64 ticket)
 {
     cancel();
-    const FileKind kind = query.filter.isEmpty() ? FileKind::Any : query.filter == Filters::Files ? FileKind::Files : FileKind::Folders;
+    const FileKind kind = query.filter == Filters::Terminal ? FileKind::Folders : kindOf(query.filter);
     const bool terminal = m_opener->hasTerminal();
     m_cancelled = std::make_shared<std::atomic_bool>(false);
-    m_pool.start([this, worker = m_worker, cancelled = m_cancelled, words = query.words, ticket, kind, terminal,
+    m_files->pool.start([this, worker = m_files->worker, cancelled = m_cancelled, words = query.words, ticket, kind, terminal,
                   limit = limitFor(query.filter)] {
         if (*cancelled)
             return;
@@ -214,7 +145,7 @@ void FilesProvider::search(const SearchQuery &query, quint64 ticket)
             if (*cancelled)
                 return;
             QMetaObject::invokeMethod(this, [this, cancelled, ticket, finished, partial,
-                                             results = worker->describe(matches, limit, kind, terminal)] {
+                                             results = describe(*worker, matches, limit, kind, terminal)] {
                 if (!*cancelled)
                     emit found(ticket, results, finished, partial);
             }, Qt::QueuedConnection);
@@ -225,7 +156,7 @@ void FilesProvider::search(const SearchQuery &query, quint64 ticket)
         bool indexPartial = false;
         QByteArrayList roots = worker->rules->roots();
         if (worker->backendUsable) {
-            indexed = worker->external(words, limit, kind, *cancelled, &indexPartial);
+            indexed = external(*worker, words, limit, kind, *cancelled, &indexPartial);
             // Pastas acrescentadas no scout.conf que o Baloo não indexa são lidas aqui
             roots = worker->rules->outsideBaloo();
             if (roots.isEmpty()) {
@@ -275,34 +206,16 @@ void FilesProvider::cancel()
         *m_cancelled = true;
 }
 
-// Entre aparecer na lista e ser escolhido, o arquivo pode ter sido apagado ou trocado por um atalho para
-// outro lugar. A conferência é feita fora da linha da interface, como todo acesso ao disco.
-void FilesProvider::open(const SearchResult &result, Action action)
+void FilesProvider::open(const SearchResult &result, FileAccess::Action action)
 {
     cancel();
-    m_pool.start([this, worker = m_worker, path = result.target, title = result.title, action] {
-        const PathRules::Target target = worker->rules ? worker->rules->check(path) : PathRules::Target();
-        QMetaObject::invokeMethod(this, [this, target, path, title, action] {
-            if (!target.valid)
-                emit failed(tr("Não foi possível abrir %1").arg(title), tr("Ele foi movido, apagado ou não pode ser lido."));
-            else if (action == Action::Open)
-                m_opener->openPath(path);
-            else if (action == Action::Reveal)
-                m_opener->revealPath(path);
-            else
-                m_opener->openTerminal(target.folder ? path : QFileInfo(path).path());
-        }, Qt::QueuedConnection);
-    });
+    m_files->open(this, m_opener, result.target, result.title, action);
 }
 
-void FilesProvider::prepare() { m_worker->opened = true; }
+void FilesProvider::prepare() { m_files->prepare(); }
 
 void FilesProvider::release()
 {
     cancel();
-    m_pool.start([worker = m_worker] {
-        worker->local.reset();
-        if (worker->rules)
-            worker->rules->forgetFolders();
-    });
+    m_files->release();
 }

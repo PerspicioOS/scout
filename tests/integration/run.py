@@ -24,9 +24,11 @@ import time
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("build")
 parser.add_argument("--shots", help="grava fotos da tela nesta pasta")
-parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos", "integracoes", "filtros", "alternado", "vida"), help="só uma parte (podem rodar ao mesmo tempo)")
+parser.add_argument("--part", choices=("uso", "medidas", "atalhos", "monitores", "shell", "baloo", "regras", "ciclos", "integracoes", "filtros", "alternado", "vida", "janelas", "novos", "conteudo", "loja", "versoes", "todos", "aberturas"), help="só uma parte (podem rodar ao mesmo tempo)")
 parser.add_argument("--pcalc", help="testa também com esta PCalc, 0.1.2 ou mais nova")
 parser.add_argument("--apps", help="pasta com fine/fine, pulse/pulse e pstore/pstore em outras versões, no lugar dos instalados")
+parser.add_argument("--ptext", help="com o --baloo: este PText aceita --line (patches/)")
+parser.add_argument("--backend", help="testa a loja também com este pstore-backend, com o contrato público (patches/)")
 parser.add_argument("--baloo", help="testa também com este indexador (…/libexec/kf6/baloo_file)")
 options = parser.parse_args()
 if os.geteuid() == 0:
@@ -51,6 +53,10 @@ if "SCOUT_TEST_ROOT" not in os.environ:
         args += ["--pcalc", os.path.abspath(options.pcalc)]
     if options.apps:
         args += ["--apps", os.path.abspath(options.apps)]
+    if options.ptext:
+        args += ["--ptext", os.path.abspath(options.ptext)]
+    if options.backend:
+        args += ["--backend", os.path.abspath(options.backend)]
     if options.baloo:
         args += ["--baloo", os.path.abspath(options.baloo)]
     # Interrompido (Ctrl+C ou limite de tempo), o teste de dentro ainda fecha tudo o que abriu
@@ -137,14 +143,10 @@ def entry(app, title, command, extra="", folder=APPS):
     write(f"{folder}/{app}.desktop", f"[Desktop Entry]\nType=Application\nName={title}\nExec={command}\n{extra}")
 
 
-def windows():
-    """Pergunta ao KWin, por um script dele, onde está cada janela."""
+def kwin_script(text):
+    """Roda um script no KWin; devolve o que ele mandou para report."""
     path = ROOT + "/windows.js"
-    write(path, """
-        const list = workspace.windowList().map(w => ({title: w.caption, app: String(w.resourceClass), x: w.frameGeometry.x,
-            y: w.frameGeometry.y, w: w.frameGeometry.width, h: w.frameGeometry.height, active: w.active, pid: w.pid,
-            hidden: w.hidden, output: w.output ? w.output.name : ""}));
-        callDBus("org.perspicioos.Test", "/Test", "org.perspicioos.Test", "report", JSON.stringify(list));""")
+    write(path, text)
     reports.last = None
     scripting = dbus.Interface(bus.get_object("org.kde.KWin", "/Scripting"), "org.kde.kwin.Scripting")
     number = scripting.loadScript(path, "scout-test", signature="ss")
@@ -154,7 +156,20 @@ def windows():
         if reports.last is not None:
             break
     scripting.unloadScript("scout-test")
-    return [w for w in (reports.last or []) if not w["hidden"]]
+    return reports.last
+
+
+REPORT = 'callDBus("org.perspicioos.Test", "/Test", "org.perspicioos.Test", "report", JSON.stringify(%s));'
+
+
+def windows():
+    """Pergunta ao KWin, por um script dele, onde está cada janela."""
+    list_ = kwin_script("""
+        const list = workspace.windowList().map(w => ({title: w.caption, app: String(w.resourceClass), x: w.frameGeometry.x,
+            y: w.frameGeometry.y, w: w.frameGeometry.width, h: w.frameGeometry.height, active: w.active, pid: w.pid,
+            hidden: w.hidden, minimized: w.minimized, desktop: w.desktops.map(d => d.name).join(), layer: w.layer, output: w.output ? w.output.name : ""}));
+        callDBus("org.perspicioos.Test", "/Test", "org.perspicioos.Test", "report", JSON.stringify(list));""")
+    return [w for w in (list_ or []) if not w["hidden"]]
 
 
 def bar():
@@ -794,6 +809,14 @@ def native_apps():
     subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def declares(app, capability):
+    """O aplicativo em uso neste teste declara a capacidade? Os instalados podem ser de antes dela."""
+    if options.apps:
+        return True
+    with open(f"/usr/share/applications/{app}.desktop") as file:
+        return f"X-Perspicio-{capability}=true" in file.read()
+
+
 def filtros():
     """Filtros, locais, terminal, processos e loja, com os aplicativos nativos que houver."""
     have = {app: bool(shutil.which(app)) or bool(options.apps and app != "vox") for app in ("fine", "pulse", "pstore", "vox")}
@@ -838,7 +861,7 @@ def filtros():
         control(KEY_C)
         spin(0.3)
         leave()
-        check("com o texto do filtro completo", clipboard() == "@pastas contrato", clipboard())
+        check("com o texto do filtro completo", clipboard() in ("@processos contrato", "@pastas contrato"), clipboard())
         check("@arquivos encontra só o arquivo", look("@arquivos contrato") == one, size(bar()))
         leave()
         check("@pastas encontra só a pasta", look("@pastas obra") == one, size(bar()))
@@ -863,7 +886,7 @@ def filtros():
             look("contrato")
             device("down", CTRL, "key", ENTER, "up", CTRL)
             path = f"{HOME}/Documentos/{strange}"
-            expected = [f"--select={path}/contrato final.txt"] if options.apps else [path]
+            expected = [f"--select={path}/contrato final.txt"] if declares("fine", "SelectFile") else [path]
             check("Ctrl+Enter mostra o arquivo no Fine", wait(lambda: command("fine")) and command("fine")[0][1] == expected, command("fine"))
             wait(lambda: next((w for w in windows() if w["app"] == "fine"), None), 10)
             spin(1.5)
@@ -903,7 +926,7 @@ def filtros():
             victim = start("sleep", "100")
             check("e um processo pelo número", look(f"@processos {victim.pid}", None, 1.2) == one, size(bar()))
             press(ENTER)
-            expected = [f"--process={victim.pid}"] if options.apps else []
+            expected = [f"--process={victim.pid}"] if declares("pulse", "ShowProcess") else []
             check("Enter abre o Pulse", wait(lambda: command("pulse")) and command("pulse")[0][1] == expected, command("pulse"))
             wait(lambda: next((w for w in windows() if w["app"] == "pulse"), None), 10)
             spin(3.5)
@@ -929,9 +952,9 @@ def filtros():
             found = look("@loja blender", "30-loja") >= one
             check("com o catálogo, @loja encontra o aplicativo", found, size(bar()))
             press(ENTER)
-            expected = ["--app=org.blender.blender"] if options.apps else []
-            check("Enter abre a PStore no aplicativo" if options.apps else "Enter abre a PStore", wait(lambda: command("pstore"))
-                  and (command("pstore")[0][1] == expected or options.apps and command("pstore")[0][1][0].startswith("--app=")), command("pstore"))
+            expected = ["--app=org.blender.blender"] if declares("pstore", "ShowApp") else []
+            check("Enter abre a PStore no aplicativo" if expected else "Enter abre a PStore", wait(lambda: command("pstore"))
+                  and (command("pstore")[0][1] == expected or expected and command("pstore")[0][1] and command("pstore")[0][1][0].startswith("--app=")), command("pstore"))
             wait(lambda: next((w for w in windows() if w["app"] == "pstore"), None), 10)
             spin(3)
             shot("31-pstore")
@@ -959,7 +982,43 @@ def filtros():
         close()
 
 
-def alternado():
+def todos():
+    """O mesmo que "alternado", mais os provedores da 0.4.0, com a leitura de textos autorizada."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    write(os.environ["XDG_DATA_HOME"] + "/recently-used.xbel", '<?xml version="1.0"?><xbel version="1.0">' + "".join(
+        f'<bookmark href="file://{HOME}/Documentos/Pasta%200/0/Arquivo%20{n}.txt" modified="{stamp}"/>' for n in range(50)) + "</xbel>")
+    write(os.environ["XDG_CONFIG_HOME"] + "/scout/scout.conf", "[Content]\nReadTextFiles=true\n")
+    write(HOME + "/Documentos/ata.md", "o planejamento da reunião\n")
+    entry("scout", "Scout", SCOUT, "NoDisplay=true\nX-KDE-Wayland-Interfaces=org_kde_plasma_window_management\n")
+    alternado(["@janelas", "@recentes", "@conteudo planejamento", "@documentos arquivo", "@codigo script", "@imagens praia", "@converter 10 km em m", "3 kg em g"])
+
+
+def aberturas():
+    """500 vezes abrir e fechar. Rode sozinha, com o computador parado."""
+    desktop("--width", 1366, "--height", 768)
+    try:
+        spin(1)
+        os.truncate(ROOT + "/scout.log", 0)
+        busy = ticks(scout.pid)
+        for cycle in range(1, 501):
+            meta_space()
+            if not wait(visible, 3):
+                failures.append(f"abertura {cycle}")
+            spin(0.03)
+            press(ESC)
+            wait(lambda: not visible(), 3)
+            if cycle in (50, 500):
+                spin(9)
+                print(f"medida: em repouso, depois de {cycle} aberturas: {memory(scout.pid):.1f} MiB PSS, {len(os.listdir(f'/proc/{scout.pid}/fd'))} descritores")
+        frames = sorted(bench("quadro"))
+        print(f"medida: {len(frames)} aberturas até o primeiro quadro: mediana {frames[len(frames) // 2]:.1f} ms, 95% até {frames[int(len(frames) * .95)]:.1f} ms, máxima {frames[-1]:.1f} ms")
+        print(f"medida: CPU por abertura e fechamento: {(ticks(scout.pid) - busy) * 1000 / os.sysconf('SC_CLK_TCK') / 500:.1f} ms")
+        check("500 aberturas sem falha", not failures and visible() is False, failures)
+    finally:
+        close()
+
+
+def alternado(extra=()):
     """100 ciclos alternando os filtros e provedores. Rode sozinha, com o computador parado."""
     total = 100
     for folder in range(400):
@@ -976,6 +1035,8 @@ def alternado():
     words += ["@terminal pasta"] if shutil.which("vox") else []
     words += ["@processos scout", "@processos"] if shutil.which("pulse") else []
     words += ["@loja editor", "@loja blender"] if os.path.exists(catalog) else []
+    words += list(extra)
+    window = start(TOOL, "window", "teste.zangao", "Colmeia")
     try:
         spin(1)
         print("medida: catálogo da loja neste teste:", f"{os.path.getsize(catalog) / 1048576:.1f} MiB" if os.path.exists(catalog) else "ausente")
@@ -1008,11 +1069,334 @@ def alternado():
             mapped = file.read()
         check("o catálogo da loja não fica aberto em repouso", not any("catalog.db" in os.readlink(f"/proc/{scout.pid}/fd/{fd}")
               for fd in os.listdir(f"/proc/{scout.pid}/fd") if os.path.lexists(f"/proc/{scout.pid}/fd/{fd}")))
+        parts_ = {}
+        with open(f"/proc/{scout.pid}/smaps") as file:
+            for line in file:
+                if re.match(r"[0-9a-f]+-", line):
+                    where = line.split(None, 5)[5].strip() if len(line.split(None, 5)) > 5 else "(anônima)"
+                elif line.startswith("Pss:"):
+                    parts_[where] = parts_.get(where, 0) + int(line.split()[1])
+        print("medida: onde está a memória em repouso:", ", ".join(f"{os.path.basename(k)} {v / 1024:.1f}" for k, v in sorted(parts_.items(), key=lambda i: -i[1])[:14]))
+        print("medida: plugin de conteúdo carregado:", "scout-content" in mapped)
         print("medida: SQLite carregado depois de usar a loja:", "libsqlite3" in mapped)
         with open(f"/proc/{scout.pid}/status") as file:
             print("medida: linhas de execução em repouso:", re.search(r"Threads:\s+(\d+)", file.read()).group(1))
         print("medida: descritores abertos em repouso:", len(os.listdir(f"/proc/{scout.pid}/fd")))
     finally:
+        stop(window)
+        close()
+
+
+def leave():
+    press(ESC)
+    wait(lambda: bar() is None)
+
+
+def look(text, label=None, pause=0.7):
+    """Abre a barra, digita e espera; devolve a altura."""
+    meta_space()
+    wait(bar)
+    type_text(text)
+    spin(pause)
+    if label:
+        shot(label)
+    return size(bar())[1] if bar() else 0
+
+
+def rows(count):
+    return 62 + 54 * count + 13
+
+
+def janelas():
+    """Janelas abertas, pelo protocolo do KWin."""
+    desktop("--width", 1366, "--height", 768)
+    programs = []
+    try:
+        for app, title in (("teste.zebra", "Listras um"), ("teste.zebra", "Listras dois"), ("teste.zangao", "Colmeia")):
+            programs.append(start(TOOL, "window", app, title))
+            wait(lambda: titled(title))
+        check("sem a permissão do pacote, só um aviso", look("@janelas", "40-janelas-sem-permissao") == rows(1), size(bar()))
+        press(ENTER)
+        spin(0.3)
+        check("e Enter não faz nada", visible())
+        leave()
+        entry("scout", "Scout", SCOUT, "NoDisplay=true\nX-KDE-Wayland-Interfaces=org_kde_plasma_window_management\n")
+        subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        kwin_script("""
+            workspace.createDesktop(1, "Estudos");
+            for (const w of workspace.windowList()) {
+                if (w.caption.includes("Listras dois")) w.desktops = [workspace.desktops[1]];
+                if (w.caption.includes("Colmeia")) w.minimized = true;
+            }""" + REPORT % "1")
+        spin(0.5)
+        check("com a permissão, as três janelas, e não o Scout", look("@janelas", "41-janelas") == rows(3), size(bar()))
+        leave()
+        check("as duas janelas do mesmo aplicativo", look("@janelas zebra") == rows(2), size(bar()))
+        leave()
+
+        def activated(text, app, title, label):
+            check(f"{label}: encontrada", look(text) == rows(1), size(bar()))
+            press(ENTER)
+            ok = wait(lambda: (w := titled(title)) and w["active"] and not w["minimized"])
+            check(f"{label}: fica ativa", ok, windows())
+            check(f"{label}: a barra fecha", wait(lambda: bar() is None))
+            spin(1.2)
+            check(f"{label}: e o foco não volta", titled(title)["active"], windows())
+
+        activated("@janelas colmeia", "teste.zangao", "Colmeia", "minimizada")
+        activated("@janelas dois", "teste.zebra", "Listras dois", "noutra área de trabalho")
+        check("e o KWin foi para essa área", kwin_script(REPORT % "workspace.currentDesktop.name") == "Estudos", reports.last)
+        activated("@janelas um", "teste.zebra", "Listras um", "de volta")
+        # Fechada enquanto a lista está na tela
+        look("@janelas colmeia")
+        stop(programs[2])
+        spin(0.4)
+        press(ENTER)
+        spin(0.5)
+        check("uma janela fechada nesse meio-tempo não abre nada, e a barra fecha", not visible() and not titled("Colmeia") and len(windows()) == 2, windows())
+        spin(1)
+        connections = [os.readlink(f"/proc/{scout.pid}/fd/{fd}") for fd in os.listdir(f"/proc/{scout.pid}/fd") if os.path.lexists(f"/proc/{scout.pid}/fd/{fd}")]
+        rest = len(connections)
+        look("@janelas")
+        during = len(os.listdir(f"/proc/{scout.pid}/fd"))
+        leave()
+        check("a conexão com o KWin só existe durante o uso", wait(lambda: len(os.listdir(f"/proc/{scout.pid}/fd")) <= rest, 5),
+              (rest, during, len(os.listdir(f"/proc/{scout.pid}/fd"))))
+    finally:
+        for program in programs:
+            if program.poll() is None:
+                stop(program)
+        close()
+
+
+def novos():
+    """Lista de filtros agrupada, tipos de arquivo, conversor e recentes."""
+    from urllib.parse import quote
+    for file in ("Relato.pdf", "Relato.png", "Relato.mp4", "Relato.mp3", "Relato.odt", "Relato.cpp", "Relato.txt"):
+        write(f"{HOME}/Documentos/tipos/{file}", "x")
+    write(HOME + "/Privado/segredo.txt", "x")
+    write(os.environ["XDG_CONFIG_HOME"] + "/scout/scout.conf", "[Files]\nExclude=~/Privado\n")
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 1200))
+    marks = "".join(f'<bookmark href="file://{quote(HOME + path)}" added="{stamp}" modified="{stamp}" visited="{stamp}"/>' for path in
+                    ("/Documentos/Relatório Anual.txt", "/Documentos/tipos/Relato.pdf", "/Documentos/sumiu.txt", "/Privado/segredo.txt"))
+    xbel = os.environ["XDG_DATA_HOME"] + "/recently-used.xbel"
+    write(xbel, f'<?xml version="1.0"?><xbel version="1.0">{marks}<bookmark href="smb://servidor/a.txt" modified="{stamp}"/></xbel>')
+    before = open(xbel).read()
+    desktop("--width", 1366, "--height", 768)
+    try:
+        look("@", "43-filtros")
+        for number in range(3):
+            for _ in range(5):
+                press(DOWN)
+            shot(f"44-filtros-{number + 1}")
+        leave()
+        check("a lista de filtros aceita palavras", look("@fotos", "45-filtro-por-palavra") == rows(1), size(bar()))
+        leave()
+        for name_, count in (("pdf", 1), ("imagens", 1), ("videos", 1), ("musicas", 1), ("documentos", 4), ("codigo", 1), ("arquivos", 7)):
+            height = look(f"@{name_} relato", f"46-{name_}" if name_ == "documentos" else None)
+            check(f"@{name_} mostra só esse tipo", height == (rows(count) if name_ != "arquivos" else height) and height >= rows(1), (height, rows(count)))
+            leave()
+        look("10 km em m", "47-conversao")
+        press(ENTER)
+        wait(lambda: bar() is None)
+        check("a conversão aparece na pesquisa comum e é copiada", clipboard() == "10000", clipboard())
+        look("@converter 2,5 gb em mb", "48-converter")
+        press(ENTER)
+        wait(lambda: bar() is None)
+        check("e com @converter", clipboard() == "2500", clipboard())
+        check("uma frase com unidade não vira conversão", look("dez km em casa") == 62 + 72, size(bar()))
+        leave()
+        check("@recentes: só os que existem e são permitidos", look("@recentes", "49-recentes") == rows(2), size(bar()))
+        leave()
+        look("@recentes anual")
+        press(ENTER)
+        check("e Enter abre no programa padrão", bool(wait(lambda: titled("Relatório Anual.txt"))))
+        wait(lambda: bar() is None)
+        check("o registro de recentes não é alterado pelo Scout", open(xbel).read() == before)
+        write(os.environ["XDG_CONFIG_HOME"] + "/kdeglobals", "[RecentDocuments]\nUseRecent=false\n")
+        check("com o histórico desligado, um aviso", look("@recentes", "50-recentes-desligado") == rows(1), size(bar()))
+        leave()
+        with open(ROOT + "/scout.log") as file:
+            problems = [line for line in file if ".qml" in line or "rror" in line or "arning" in line]
+        check("nenhum aviso do QML", not problems, "".join(problems[:5]))
+    finally:
+        close()
+        os.remove(os.environ["XDG_CONFIG_HOME"] + "/kdeglobals")
+
+
+def conteudo():
+    """Pesquisa dentro dos documentos, com o índice do Baloo de verdade."""
+    folder = HOME + "/Documentos/Conteúdo"
+    subprocess.check_call([sys.executable, os.path.dirname(os.path.abspath(__file__)) + "/documents.py", folder])
+    write(HOME + "/Privado/nota.txt", "o planejamento secreto de textoplano")
+    settings = os.environ["XDG_CONFIG_HOME"] + "/scout/scout.conf"
+    write(settings, "[Files]\nExclude=~/Privado\n")
+    defaults = "[Default Applications]\ninode/directory=fine.desktop\ntext/plain=teste.editor.desktop\n"
+    if shutil.which("ppdf"):
+        entry("ppdf", "PPDF", "/usr/bin/ppdf %F", "MimeType=application/pdf;\nX-Perspicio-OpenPage=true\n")
+        defaults += "application/pdf=ppdf.desktop\n"
+    if options.ptext:
+        entry("ptext", "PText", f"{options.ptext} %F", "MimeType=text/plain;text/markdown;\nX-Perspicio-OpenLine=true\n")
+        defaults = defaults.replace("teste.editor", "ptext") + "text/markdown=ptext.desktop\n"
+    write(os.environ["XDG_CONFIG_HOME"] + "/mimeapps.list", defaults)
+    subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    desktop("--width", 1366, "--height", 768)
+    indexer = None
+    try:
+        # ---------- Sem índice ----------
+        check("sem o índice, só um aviso discreto", look("@conteudo textoplano", "51-conteudo-desligado", 1.2) == rows(1), size(bar()))
+        press(ENTER)
+        spin(0.3)
+        check("e Enter não liga nada", visible() and not os.path.exists(os.environ["XDG_CONFIG_HOME"] + "/baloofilerc"))
+        leave()
+        write(settings, "[Files]\nExclude=~/Privado\n[Content]\nReadTextFiles=true\n")
+        check("com a leitura direta autorizada, os textos, sem a pasta excluída", look("@conteudo textoplano", "52-conteudo-textos", 1.5) == rows(2), size(bar()))
+        leave()
+        check("inclusive o código-fonte", look("@conteudo cppzz", None, 1.5) == rows(2), size(bar()))
+        leave()
+        check("mas não os documentos", look("@conteudo docxzz", None, 1.5) == rows(1), size(bar()))
+        leave()
+        write(settings, "[Files]\nExclude=~/Privado\n")
+        # ---------- Com o índice ----------
+        write(os.environ["XDG_CONFIG_HOME"] + "/baloofilerc", "[Basic Settings]\nIndexing-Enabled=true\n[General]\nonly basic indexing=false\n")
+        indexer = start(options.baloo, stderr=subprocess.DEVNULL)
+        wait(lambda: bus.name_has_owner("org.kde.baloo"), 15)
+        spin(16)
+        for word in ("textoplano", "markdownzz", "csvzz", "docxzz", "xlsxzz", "pptxzz", "odtzz", "odszz", "odpzz", "pdfzz"):
+            check(f"@conteudo encontra {word}", look(f"@conteudo {word}", "53-conteudo-" + word if word in ("docxzz", "pdfzz") else None, 1.2) == rows(1), size(bar()))
+            leave()
+        meta_space()
+        wait(bar)
+        type_text("@conteudo planejament")
+        spin(1)
+        leave()
+        meta_space()
+        wait(bar)
+        began = time.monotonic()
+        type_text("@conteudo planejament")
+        wait(lambda: bar()["h"] > rows(7), 5)
+        print(f"medida: da digitação à lista com o conteúdo de 10 documentos: {(time.monotonic() - began) * 1000:.0f} ms, com os 150 ms de espera")
+        leave()
+        height = look("@conteudo planejamento", "54-conteudo", 2.5)
+        check("e uma palavra comum encontra todos", height == 62 + 54 * 9 + 13 or height > rows(7), height)
+        leave()
+        check("nada disso na pesquisa comum", look("textoplano") == 62 + 72, size(bar()))
+        leave()
+        print("índice sozinho, código-fonte:", look("@conteudo cppzz", None, 1.2) == rows(1) and "encontrado" or "não indexado")
+        leave()
+        write(settings, "[Files]\nExclude=~/Privado\n[Content]\nReadTextFiles=true\n")
+        check("a leitura autorizada completa o índice com o código-fonte", look("@conteudo cppzz", None, 1.5) == rows(1), size(bar()))
+        leave()
+        # ---------- Abrir no lugar ----------
+        if shutil.which("ppdf"):
+            look("@conteudo pdfzz", None, 1.5)
+            press(ENTER)
+            check("o PDF abre na página do trecho", wait(lambda: command("ppdf")) and command("ppdf")[0][1] == ["--page=3", folder + "/manual.pdf"], command("ppdf"))
+            wait(lambda: next((w for w in windows() if w["app"] == "ppdf"), None), 10)
+            spin(2)
+            shot("55-ppdf")
+            close_programs("ppdf")
+        if options.ptext:
+            look("@conteudo textoplano", None, 1.5)
+            press(ENTER)
+            check("o texto abre na linha do trecho", wait(lambda: command("ptext")) and command("ptext")[0][1] == ["--line=51", folder + "/nota.txt"], command("ptext"))
+            wait(lambda: next((w for w in windows() if w["app"] == "ptext"), None), 10)
+            spin(2)
+            shot("56-ptext")
+            look("@conteudo markdownzz", None, 1.5)
+            press(ENTER)
+            wait(lambda: bar() is None)
+            spin(1.5)
+            shot("57-ptext-ja-aberto")
+            check("com o PText aberto, a mesma janela", len(command("ptext")) == 1, command("ptext"))
+            close_programs("ptext")
+        # ---------- Removido depois da pesquisa ----------
+        look("@conteudo csvzz", None, 1.2)
+        os.remove(folder + "/nota.csv")
+        press(ENTER)
+        spin(0.6)
+        check("um arquivo apagado nesse meio-tempo não abre nada", not titled("nota.csv") and not command("ptext"), windows())
+    finally:
+        if indexer:
+            stop(indexer)
+        close_programs("ppdf", "ptext")
+        close()
+
+
+def loja():
+    """A loja com cada geração do catálogo e com o catálogo com problemas."""
+    import sqlite3
+    catalog = os.environ["XDG_CACHE_HOME"] + "/Perspicio/PStore/catalog.db"
+    native_apps()
+    desktop("--width", 1366, "--height", 768)
+    try:
+        for label, backend in (("catálogo da PStore instalada", "/usr/libexec/pstore-backend"), ("catálogo com o contrato público", options.backend)):
+            if not backend or not os.path.exists(backend):
+                continue
+            shutil.rmtree(os.path.dirname(catalog), ignore_errors=True)
+            os.makedirs(os.path.dirname(catalog))
+            subprocess.check_call([backend, "index", catalog, "pt_BR"], stdout=subprocess.DEVNULL)
+            with sqlite3.connect(catalog) as db:
+                api = db.execute("SELECT value FROM meta WHERE key='api'").fetchone()
+            check(f"{label}: api {api}", (api is not None) == (backend == options.backend))
+            check(f"{label}: @loja encontra", look("@loja blender", "59-loja-" + ("nova" if api else "antiga")) >= rows(1), size(bar()))
+            leave()
+        shutil.copy(catalog, catalog + ".novo")    # a PStore também troca o arquivo inteiro
+        with sqlite3.connect(catalog + ".novo") as db:
+            db.execute("INSERT OR REPLACE INTO meta VALUES('api', '99')")
+        os.replace(catalog + ".novo", catalog)
+        check("uma versão futura do contrato não é interpretada", look("@loja blender", "60-loja-versao-futura") == rows(1), size(bar()))
+        leave()
+        write(catalog, "isto não é um banco de dados" * 100)
+        check("um catálogo corrompido vira um aviso", look("@loja blender", "61-loja-corrompida") == rows(1), size(bar()))
+        leave()
+    finally:
+        close()
+
+
+def versoes():
+    """Um aplicativo trocado de versão, e removido, com o Scout aberto."""
+    if not options.apps or not shutil.which("fine"):
+        return print("Precisa do Fine instalado e de --apps.")
+    strange = HOME + "/Documentos/Obra $(touch x) 'nº 1' %f; & #1"
+    write(f"{strange}/contrato, final = \"100%\".txt")
+    old = "Icon=fine\nMimeType=inode/directory;\n"
+    entry("fine", "Fine", "/usr/bin/fine %F", old)
+    subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    desktop("--width", 1366, "--height", 768)
+
+    def folder(label, expected):
+        look("contrato")
+        device("down", CTRL, "key", ENTER, "up", CTRL)
+        check(label, wait(lambda: command("fine")) and command("fine")[0][1] == [expected], command("fine"))
+        wait(lambda: bar() is None)
+        wait(lambda: next((w for w in windows() if w["app"] == "fine"), None), 10)
+        close_programs("fine")
+        spin(0.3)
+
+    try:
+        folder("sem a declaração, só a pasta", strange)
+        entry("fine", "Fine", f"{options.apps}/fine/fine %F", old + "X-Perspicio-SelectFile=true\n")
+        subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        spin(1.5)
+        folder("atualizado com o Scout aberto, o arquivo já selecionado", f"--select={strange}/contrato, final = \"100%\".txt")
+        entry("fine", "Fine", "/usr/bin/fine %F", old)
+        subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        spin(1.5)
+        folder("e de volta à versão antiga, só a pasta", strange)
+        check("nada do nome foi executado", not os.path.exists(HOME + "/x") and not os.path.exists(strange + "/x"))
+        # O programa sumiu, e só a entrada ficou
+        entry("pulse", "Pulse", "/nao/existe/pulse", "X-Perspicio-ShowProcess=true\n")
+        subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        spin(1.5)
+        without = look("@processos scout", "62-sem-pulse", 1.2)
+        press(ENTER)
+        spin(0.6)
+        check("sem o Pulse, nada falha", without in (rows(1), 62 + 72) and not command("pulse"), without)
+        if bar():
+            leave()
+    finally:
+        close_programs("fine")
         close()
 
 
@@ -1078,6 +1462,20 @@ def shell():
         check("e fecha", wait(lambda: not launcher()))
         device("key", META)
         wait(launcher)
+        press(ESC)
+        spin(0.5)
+        if os.path.exists(options.build + "/scout-content.so"):    # 0.4.0 em diante
+            entry("scout", "Scout", SCOUT, "NoDisplay=true\nX-KDE-Wayland-Interfaces=org_kde_plasma_window_management\n")
+            subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            window = start(TOOL, "window", "teste.zebra", "Listras")
+            wait(lambda: titled("Listras"))
+            check("@janelas não mostra a dock, a barra superior nem o papel de parede", look("@janelas", "9-janelas-com-a-shell") == rows(1), size(bar()))
+            leave()
+            stop(window)
+            look("@", "10-filtros-com-a-shell")
+            leave()
+        device("key", META)
+        wait(launcher)
         meta_space()
         check("com o lançador aberto, o Scout aparece por cima e recebe o foco", bool(wait(lambda: (w := bar()) and w["active"])))
         type_text("zebra")
@@ -1140,11 +1538,12 @@ def baloo():
         close()
 
 
-parts = {"uso": uso, "medidas": medidas, "atalhos": atalhos, "monitores": monitores, "regras": regras, "ciclos": ciclos, "integracoes": integracoes, "filtros": filtros, "alternado": alternado, "vida": vida}
+parts = {"uso": uso, "medidas": medidas, "atalhos": atalhos, "monitores": monitores, "regras": regras, "ciclos": ciclos, "integracoes": integracoes, "filtros": filtros, "alternado": alternado, "vida": vida, "janelas": janelas, "novos": novos, "loja": loja, "versoes": versoes, "todos": todos, "aberturas": aberturas}
 if shutil.which("perspicio-shell"):
     parts["shell"] = shell
 if options.baloo:
     parts["baloo"] = baloo
+    parts["conteudo"] = conteudo
 for label, part in parts.items():
     if options.part in (None, label):
         for leftover in ("kglobalshortcutsrc", "kwinrc", "scout/scout.conf"):

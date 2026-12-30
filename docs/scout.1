@@ -1,4 +1,4 @@
-.TH SCOUT 1 "dezembro de 2026" "Scout 0.3.0" "Perspicio OS"
+.TH SCOUT 1 "dezembro de 2026" "Scout 0.4.0" "Perspicio OS"
 .SH NOME
 scout \- busca universal do Perspicio OS
 .SH SINOPSE
@@ -48,6 +48,21 @@ Um filtro no começo limita a pesquisa a um assunto; só @ mostra a lista deles.
 .BR @apps ", " @arquivos ", " @pastas ", " @locais ", " @config ", " @calc
 Aplicativos, arquivos, pastas, locais e favoritos, configurações do sistema e contas.
 .TP
+.BR @documentos ", " @pdf ", " @imagens ", " @videos ", " @musicas ", " @codigo
+Arquivos de um tipo, pelo nome.
+.TP
+.B @conteudo
+Texto dentro dos documentos, pelo índice de conteúdo do KDE (Baloo). O Scout não o liga.
+.TP
+.B @recentes
+Arquivos usados há pouco tempo, do registro do KDE.
+.TP
+.B @janelas
+Janelas abertas, inclusive as minimizadas e as de outras áreas de trabalho. Enter mostra a janela.
+.TP
+.B @converter
+Unidades de medida, como em 10 km em m. Vale também sem o filtro.
+.TP
 .B @loja
 Aplicativos do catálogo local da PStore. Não usa a internet e não instala nada.
 .TP
@@ -71,7 +86,9 @@ acrescenta uma pasta, e
 .BI Exclude= pasta
 ou
 .BI Exclude= nome
-tira da busca. As chaves podem ser repetidas. O Scout só lê estes arquivos. Há um modelo em
+tira da busca. As chaves podem ser repetidas. Na seção [Content],
+.B ReadTextFiles=true
+autoriza @conteudo a ler arquivos de texto que o índice do KDE não alcança. O Scout só lê estes arquivos. Há um modelo em
 .IR /usr/share/doc/scout/scout.conf.example .
 .TP
 .I /etc/xdg/autostart/scout.desktop

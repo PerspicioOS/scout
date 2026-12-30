@@ -71,6 +71,8 @@ public:
     // Um lugar escolhido pela pessoa (favorito do Fine, Include): só a pasta, não o que há nela. Pode estar fora
     // das pastas autorizadas, mas não num disco de rede nem no que foi excluído.
     bool place(const QString &path) const;
+    // "ReadTextFiles=true" em [Content]: a pessoa autorizou ler arquivos de texto em "@conteudo"
+    bool readsTextFiles() const { return m_readsTextFiles; }
     const QByteArrayList &included() const { return m_included; }
     static QString display(const QString &path);    // "~/Documentos"
     void forgetFolders() { m_opaque.clear(); }
@@ -87,6 +89,7 @@ private:
     const QByteArray *rootOf(const QByteArray &path) const;
 
     QByteArray m_signature;
+    bool m_readsTextFiles = false;
     MountTable m_mounts;
     QByteArray m_homeText;
     QByteArray m_home;

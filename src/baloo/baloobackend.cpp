@@ -48,8 +48,36 @@ public:
 
     QStringList candidates(const QStringList &words, int limit, FileKind kind, const std::atomic_bool &cancelled) override
     {
-        // Só letras e números chegam à linguagem de busca do Baloo; o resto separa palavras, como no
-        // próprio índice. A conferência exata do nome é feita depois, pelo FilesProvider.
+        const QStringList terms = termsOf(words, "filename:"_L1);
+        if (terms.isEmpty())
+            return {};
+        Baloo::Query query;
+        query.setSearchString(typeOf(kind) + terms.join(u' '));
+        query.setLimit(uint(limit));
+        if (kind == FileKind::Folders)
+            query.addType(u"Folder"_s);
+        return run(query, cancelled);
+    }
+
+    // "only basic indexing" é a opção "Também indexar o conteúdo dos arquivos" desligada
+    bool readsContent() override { return !Baloo::IndexerConfig().onlyBasicIndexing(); }
+
+    QStringList containing(const QStringList &words, int limit, const std::atomic_bool &cancelled) override
+    {
+        const QStringList terms = termsOf(words, "content:"_L1);
+        if (terms.isEmpty())
+            return {};
+        Baloo::Query query;
+        query.setSearchString(terms.join(u' '));
+        query.setLimit(uint(limit));
+        return run(query, cancelled);
+    }
+
+private:
+    // Só letras e números chegam à linguagem de busca do Baloo; o resto separa palavras, como no próprio índice. A
+    // conferência exata do nome é feita depois, pelo FilesProvider.
+    static QStringList termsOf(const QStringList &words, QLatin1StringView property)
+    {
         QStringList terms;
         for (const QString &word : words) {
             QString part;
@@ -57,25 +85,35 @@ public:
                 if (c.isLetterOrNumber()) {
                     part += c;
                 } else if (!part.isEmpty()) {
-                    terms.append("filename:"_L1 + part);
+                    terms.append(property + part);
                     part.clear();
                 }
             }
         }
-        if (terms.isEmpty())
-            return {};
-        Baloo::Query query;
-        query.setSearchString(terms.join(u' '));
-        query.setLimit(uint(limit));
-        if (kind == FileKind::Folders)
-            query.addType(u"Folder"_s);
+        return terms;
+    }
+
+    // Reduz as respostas ao que interessa. O tipo exato é conferido depois, pela mesma regra da leitura própria.
+    static QString typeOf(FileKind kind)
+    {
+        switch (kind) {
+        case FileKind::Pdf: return u"type:Document "_s;
+        case FileKind::Images: return u"type:Image "_s;
+        case FileKind::Videos: return u"type:Video "_s;
+        case FileKind::Music: return u"type:Audio "_s;
+        case FileKind::Documents: return u"(type:Document OR type:Text OR type:Spreadsheet OR type:Presentation) AND "_s;
+        default: return {};
+        }
+    }
+
+    static QStringList run(Baloo::Query &query, const std::atomic_bool &cancelled)
+    {
         QStringList paths;
         for (Baloo::ResultIterator it = query.exec(); !cancelled && it.next();)
             paths.append(it.filePath());
         return paths;
     }
 
-private:
     // Direto pela conexão, que pode ser usada fora da linha da interface, e com prazo curto: um indexador
     // ocupado não pode segurar a pesquisa pelos 25 s de praxe
     static QVariant call(const QString &service, const QString &path, const QString &interface, const QString &method,

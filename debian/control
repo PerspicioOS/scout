@@ -9,12 +9,17 @@ Build-Depends: debhelper-compat (= 13),
                dbus-daemon,
                desktop-file-utils,
                kf6-breeze-icon-theme,
+               libkf6archive-dev (>= 6.6),
                libkf6baloo-dev (>= 6.6),
                libkf6globalaccel-dev (>= 6.6),
                libkf6kio-dev (>= 6.6),
                libkf6service-dev (>= 6.6),
                libkf6windowsystem-dev (>= 6.6),
                libsqlite3-dev (>= 3.40),
+               libwayland-bin,
+               libwayland-dev,
+               pkgconf,
+               plasma-wayland-protocols,
                qml6-module-org-kde-layershell,
                qml6-module-perspicio-ui (>= 0.1.5),
                qml6-module-qtqml,
@@ -52,7 +57,8 @@ Depends: ${shlibs:Depends}, ${misc:Depends},
          qt6-wayland,
          shared-mime-info
 Recommends: kwin-wayland (>= 4:6.3), fine
-Suggests: baloo6, pcalc, pconfig, perspicio-shell, pstore, pulse, vox
+Suggests: baloo6, pcalc, pconfig, perspicio-shell, poppler-utils, ppdf, pstore,
+          ptext, pulse, vox
 Description: busca universal do Perspicio OS
  Barra de pesquisa flutuante com o visual Liquid Glass da Perspicio UI, aberta
  com Meta+Espaço. Encontra aplicativos, arquivos e pastas enquanto se digita,
@@ -61,11 +67,15 @@ Description: busca universal do Perspicio OS
  .
  Faz contas na própria barra e abre as configurações do sistema na seção certa
  do PConfig, quando ele está instalado. Com @, a pesquisa fica em um assunto só:
- locais, processos (Pulse), aplicativos da loja (PStore) ou pastas para abrir no
+ janelas abertas, arquivos recentes, imagens, texto dentro dos documentos,
+ processos (Pulse), aplicativos da loja (PStore) ou pastas para abrir no
  terminal (Vox), entre outros. Cada integração só existe com o aplicativo dela.
  .
+ Converte unidades de medida enquanto se digita.
+ .
  Usa o índice do Baloo quando ele está ativo; sem ele, lê os nomes da pasta
- pessoal na hora, de forma limitada. Fica em segundo plano com pouca memória e
+ pessoal na hora, de forma limitada. O texto dos documentos só é pesquisado com
+ a indexação de conteúdo do KDE ligada, ou com autorização no scout.conf. Fica em segundo plano com pouca memória e
  sem uso de processador.
  .
  Sem telemetria, sem histórico e sem internet.

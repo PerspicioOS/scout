@@ -74,8 +74,10 @@ void SearchEngine::setQuery(const QString &text)
         } else {
             // O que já estava na lista e ainda combina continua nela até a resposta nova chegar:
             // a lista não pisca a cada tecla
-            for (SearchResult &result : source->results)
-                result.score = qMin(result.score, Text::fileNameScore(m_query.words, Text::folded(result.title)));
+            for (SearchResult &result : source->results) {
+                if (provider->matchesTitle())
+                    result.score = qMin(result.score, Text::fileNameScore(m_query.words, Text::folded(result.title)));
+            }
             source->results.removeIf([](const SearchResult &result) { return result.score == 0; });
             source->timer->start();
         }

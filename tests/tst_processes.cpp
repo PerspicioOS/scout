@@ -137,7 +137,7 @@ private slots:
         auto results = found.at(0).at(1).value<QList<SearchResult>>();
         QCOMPARE(results.size(), 2);
         QCOMPARE(results.at(0).title, u"firefox-esr"_s);
-        QVERIFY(results.at(0).subtitle.contains(u"PID 10"_s) && results.at(0).subtitle.contains(u"MiB"_s) && !results.at(0).subtitle.contains(u"CPU"_s));
+        QVERIFY(results.at(0).subtitle.contains(u"PID 10"_s) && results.at(0).subtitle.contains(u" · RSS "_s) && results.at(0).subtitle.contains(u"MiB"_s) && !results.at(0).subtitle.contains(u"CPU"_s));
         QVERIFY(!results.at(0).subtitle.contains(u"segredo"_s));
         QVERIFY(!results.at(0).icon.isEmpty());
         // Um deles termina antes da segunda leitura
@@ -161,6 +161,49 @@ private slots:
         QCOMPARE(opener.opened, 0);
         opener.pulse = false;
         QVERIFY(!provider.serves(u"processos"_s));
+    }
+
+    void memoryMetrics()
+    {
+        const std::atomic_bool go = false;
+        process(10, "grande", 50000);
+        write(10, "smaps_rollup", "55d0-7ffc ---p 00000000 00:00 0 [rollup]\nRss:  200000 kB\nPss:  102400 kB\nPss_Dirty: 5 kB\nPrivate_Clean:  1024 kB\nPrivate_Dirty:  2048 kB\n");
+        process(11, "negado", 1000);    // sem smaps_rollup, como o de outro usuário
+        process(12, "zumbi", 0);
+        QList<ProcessTable::Process> list = find({});
+        table().refine(&list, ProcessTable::Metric::Pss, go);
+        QCOMPARE(list.at(0).memory, 102400ll * 1024);
+        QCOMPARE(list.at(0).metric, ProcessTable::Metric::Pss);
+        QCOMPARE(list.at(1).metric, ProcessTable::Metric::Rss);
+        QCOMPARE(list.at(1).memory, 1000 * ::sysconf(_SC_PAGESIZE));
+        QCOMPARE(list.at(2).memory, -1);
+        // A segunda leitura não troca o PSS pelo RSS
+        table().measure(&list, 100);
+        QCOMPARE(list.at(0).memory, 102400ll * 1024);
+        list = find({});
+        table().refine(&list, ProcessTable::Metric::Uss, go);
+        QCOMPARE(list.at(0).memory, 3072ll * 1024);
+
+        // A escolha feita no Pulse
+        const QString config = QDir::homePath() + "/.config/Perspicio/Pulse.conf"_L1;
+        QVERIFY(QDir().mkpath(QFileInfo(config).path()));
+        QCOMPARE(ProcessTable::preferredMetric(), ProcessTable::Metric::Rss);
+        QFile file(config);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[outra]\nmemory=uss\n[processes]\nmemory=pss\n");
+        file.close();
+        QCOMPARE(ProcessTable::preferredMetric(), ProcessTable::Metric::Pss);
+        FakeOpener opener;
+        ProcessProvider provider(&opener);
+        provider.setTable(table(), 10);
+        QSignalSpy found(&provider, &SearchProvider::found);
+        provider.search({{}, {}, u"processos"_s}, 1);
+        QTRY_COMPARE(found.count(), 2);
+        const auto results = found.at(1).at(1).value<QList<SearchResult>>();
+        QVERIFY2(results.at(0).subtitle.contains(u"PID 10 · PSS 100"_s), qPrintable(results.at(0).subtitle));
+        QVERIFY2(results.at(1).subtitle.contains(u"PID 11 · RSS "_s), qPrintable(results.at(1).subtitle));
+        QVERIFY2(results.at(2).subtitle.contains(u"memória indisponível"_s), qPrintable(results.at(2).subtitle));
+        QFile::remove(config);
     }
 
     void cancelled()

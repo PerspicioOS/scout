@@ -6,15 +6,20 @@
 #include "app/windowshadow.h"
 #include "providers/applicationsprovider.h"
 #include "providers/calculatorprovider.h"
+#include "providers/contentprovider.h"
 #include "providers/filesprovider.h"
 #include "providers/filtersprovider.h"
 #include "providers/opener.h"
 #include "providers/placesprovider.h"
 #include "providers/processprovider.h"
+#include "providers/recentprovider.h"
 #include "providers/settingsprovider.h"
 #include "providers/storeprovider.h"
+#include "providers/unitsprovider.h"
+#include "providers/windowprovider.h"
 #include "search/filters.h"
 #include "search/searchengine.h"
+#include "windows/kwinwindows.h"
 
 #include <KGlobalAccel>
 #include <KSycoca>
@@ -51,11 +56,17 @@ std::unique_ptr<SearchEngine> Scout::defaultEngine()
     auto *opener = new Opener(engine.get());
     // Em caso de empate, vale esta ordem
     engine->addProvider(std::make_unique<CalculatorProvider>(opener));
+    engine->addProvider(std::make_unique<UnitsProvider>(opener));
     engine->addProvider(std::make_unique<ApplicationsProvider>(opener));
     engine->addProvider(std::make_unique<SettingsProvider>(opener));
     engine->addProvider(std::make_unique<PlacesProvider>(opener));
-    engine->addProvider(std::make_unique<FilesProvider>(opener));
+    // As mesmas regras e a mesma leitura das pastas para os três
+    const auto files = std::make_shared<FileAccess>();
+    engine->addProvider(std::make_unique<FilesProvider>(opener, files));
     // Só com os filtros deles: na pesquisa comum não são chamados
+    engine->addProvider(std::make_unique<ContentProvider>(opener, files));
+    engine->addProvider(std::make_unique<RecentProvider>(opener, files));
+    engine->addProvider(std::make_unique<WindowProvider>(std::make_unique<KWinWindows>()));
     engine->addProvider(std::make_unique<ProcessProvider>(opener));
     engine->addProvider(std::make_unique<StoreProvider>(opener));
     engine->addProvider(std::make_unique<FiltersProvider>(opener));

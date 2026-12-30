@@ -2,40 +2,34 @@
 // Copyright (c) 2026 Perspicio OS
 #include "providers/opener.h"
 
+#include "providers/integrations.h"
+
 #include <KApplicationTrader>
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/CommandLauncherJob>
 #include <KIO/OpenUrlJob>
 #include <KService>
 
-#include <KServiceAction>
-
 #include <QClipboard>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QProcess>
-#include <QStandardPaths>
+#include <QMimeDatabase>
 #include <QUrl>
 
 using namespace Qt::StringLiterals;
 
-namespace {
-// Um aplicativo do Perspicio OS instalado e com o programa no lugar
-KService::Ptr installed(const QString &desktopName)
+Opener::Opener(QObject *parent)
+    : QObject(parent)
 {
-    KService::Ptr service = KService::serviceByDesktopName(desktopName);
-    if (service && QStandardPaths::findExecutable(QProcess::splitCommand(service->exec()).value(0)).isEmpty())
-        service.reset();
-    return service;
 }
 
-// Padrão de integração (docs/INTEGRACOES.md): o aplicativo declara na própria entrada .desktop o que aceita.
-// Sem a declaração, o Scout não tenta: uma versão antiga recusaria o argumento.
-bool declares(const QString &desktopName, const QString &capability)
+Opener::~Opener() = default;
+
+Integrations &Opener::apps() const
 {
-    const KService::Ptr service = installed(desktopName);
-    return service && service->property<bool>(capability);
-}
+    if (!m_apps)
+        m_apps = std::make_unique<Integrations>();
+    return *m_apps;
 }
 
 void Opener::openApplication(const QString &desktopId)
@@ -74,10 +68,24 @@ void Opener::revealPath(const QString &path)
 {
     // Só se o Fine é o programa de pastas da pessoa: outro escolhido por ela continua valendo
     const KService::Ptr preferred = KApplicationTrader::preferredService(u"inode/directory"_s);
-    if (preferred && preferred->desktopEntryName() == "fine"_L1 && declares(u"fine"_s, u"X-Perspicio-SelectFile"_s))
+    if (preferred && preferred->desktopEntryName() == "fine"_L1 && apps().can(u"fine"_s, Integrations::SelectFile))
         run(u"fine"_s, {"--select="_L1 + path});
     else
         openPath(QFileInfo(path).path());
+}
+
+void Opener::openPathAt(const QString &path, int page, int line)
+{
+    // Pelo nome, como o KIO: o conteúdo não é lido aqui
+    const QString type = QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension).name();
+    const KService::Ptr preferred = page > 0 || line > 0 ? KApplicationTrader::preferredService(type) : KService::Ptr();
+    const QString program = preferred ? preferred->desktopEntryName() : QString();
+    if (page > 0 && program == "ppdf"_L1 && apps().can(program, Integrations::OpenPage))
+        run(program, {"--page="_L1 + QString::number(page), path});
+    else if (line > 0 && program == "ptext"_L1 && apps().can(program, Integrations::OpenLine))
+        run(program, {"--line="_L1 + QString::number(line), path});
+    else
+        openPath(path);
 }
 
 void Opener::copy(const QString &text)
@@ -89,79 +97,56 @@ void Opener::copy(const QString &text)
 // Programa com argumentos, sem passar por um interpretador de comandos
 void Opener::run(const QString &desktopName, const QStringList &arguments)
 {
-    const KService::Ptr service = installed(desktopName);
-    if (!service) {
+    const Integrations::App app = apps().find(desktopName);
+    if (app.program.isEmpty()) {
         emit failed(tr("Não foi possível abrir o aplicativo"), tr("Ele não está mais instalado."));
         return;
     }
-    auto *job = new KIO::CommandLauncherJob(QProcess::splitCommand(service->exec()).constFirst(), arguments);
+    auto *job = new KIO::CommandLauncherJob(app.program, arguments);
     job->setDesktopName(desktopName);    // ícone, grupo do systemd e foco da janela no Wayland
-    connect(job, &KJob::result, this, [this, job, name = service->name()] {
+    connect(job, &KJob::result, this, [this, job, name = app.name] {
         if (job->error() && job->error() != KJob::KilledJobError)
             emit failed(tr("Não foi possível abrir %1").arg(name), job->errorString());
     });
     job->start();
 }
 
-bool Opener::hasSettings() const { return bool(installed(u"pconfig"_s)); }
+bool Opener::hasSettings() const { return apps().installed(u"pconfig"_s); }
 
-bool Opener::opensSettingsSection() const
-{
-    // As ações da entrada .desktop do PConfig abrem seções ("pconfig network"): é a prova de que ele as aceita
-    const KService::Ptr service = installed(u"pconfig"_s);
-    if (!service)
-        return false;
-    const QList<KServiceAction> actions = service->actions();
-    for (const KServiceAction &action : actions) {
-        const QStringList command = QProcess::splitCommand(action.exec());
-        if (command.size() == 2 && !command.at(1).startsWith(u'-') && !command.at(1).startsWith(u'%'))
-            return true;
-    }
-    return false;
-}
+bool Opener::opensSettingsSection() const { return apps().can(u"pconfig"_s, Integrations::Sections); }
 
 void Opener::openSettings(const QString &section)
 {
     run(u"pconfig"_s, opensSettingsSection() ? QStringList{section} : QStringList());
 }
 
-bool Opener::opensExpression() const
-{
-    return declares(u"pcalc"_s, u"X-Perspicio-OpenExpression"_s);
-}
+bool Opener::opensExpression() const { return apps().can(u"pcalc"_s, Integrations::OpenExpression); }
 
 void Opener::openExpression(const QString &expression) { run(u"pcalc"_s, {"--expression="_L1 + expression}); }
 
-bool Opener::hasFiles() const { return bool(installed(u"fine"_s)); }
+bool Opener::hasFiles() const { return apps().installed(u"fine"_s); }
 
-static QString terminalOption()
-{
-    const KService::Ptr service = installed(u"vox"_s);
-    const QString option = service ? service->property<QString>(u"X-TerminalArgDir"_s) : QString();
-    return option.startsWith(u'-') ? option : QString();
-}
-
-bool Opener::hasTerminal() const { return !terminalOption().isEmpty(); }
+bool Opener::hasTerminal() const { return !apps().find(u"vox"_s).folderOption.isEmpty(); }
 
 void Opener::openTerminal(const QString &folder)
 {
     // A pasta vai inteira num argumento, sem interpretador: nada do nome dela pode virar um comando
-    const QString option = terminalOption();
+    const QString option = apps().find(u"vox"_s).folderOption;
     run(u"vox"_s, option.endsWith(u'=') ? QStringList{option + folder} : QStringList{option, folder});
 }
 
-bool Opener::hasMonitor() const { return bool(installed(u"pulse"_s)); }
+bool Opener::hasMonitor() const { return apps().installed(u"pulse"_s); }
 
-bool Opener::showsProcess() const { return declares(u"pulse"_s, u"X-Perspicio-ShowProcess"_s); }
+bool Opener::showsProcess() const { return apps().can(u"pulse"_s, Integrations::ShowProcess); }
 
 void Opener::openProcess(int pid)
 {
     run(u"pulse"_s, showsProcess() ? QStringList{"--process="_L1 + QString::number(pid)} : QStringList());
 }
 
-bool Opener::hasStore() const { return bool(installed(u"pstore"_s)); }
+bool Opener::hasStore() const { return apps().installed(u"pstore"_s); }
 
-bool Opener::showsStoreApp() const { return declares(u"pstore"_s, u"X-Perspicio-ShowApp"_s); }
+bool Opener::showsStoreApp() const { return apps().can(u"pstore"_s, Integrations::ShowApp); }
 
 void Opener::openStore(const QString &app)
 {

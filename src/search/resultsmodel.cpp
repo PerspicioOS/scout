@@ -23,13 +23,14 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
     case SubtitleRole: return result.subtitle;
     case IconRole: return result.icon;
     case HintRole: return result.hint;
+    case CaptionRole: return result.caption;
     }
     return {};
 }
 
 QHash<int, QByteArray> ResultsModel::roleNames() const
 {
-    return {{TitleRole, "title"}, {SubtitleRole, "subtitle"}, {IconRole, "iconName"}, {HintRole, "hint"}};
+    return {{TitleRole, "title"}, {SubtitleRole, "subtitle"}, {IconRole, "iconName"}, {HintRole, "hint"}, {CaptionRole, "caption"}};
 }
 
 void ResultsModel::setResults(const QList<SearchResult> &results)

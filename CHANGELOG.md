@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.4.0 — 30/12/2026
+
+### Novo
+
+- **`@conteudo`:** procura o texto dentro de documentos, pelo índice de conteúdo do KDE (Baloo). Mostra um trecho e, no PDF
+  e no texto, abre na página ou na linha quando o aplicativo aceitar.
+- **`@janelas`:** janelas abertas, com o aplicativo, a área de trabalho e se estão minimizadas. Enter mostra a janela.
+- **`@recentes`:** arquivos usados há pouco tempo, do registro que o KDE já mantém.
+- **Tipos de arquivo:** `@documentos`, `@pdf`, `@imagens`, `@videos`, `@musicas` e `@codigo`.
+- **Conversor:** `10 km em m`, `30 c em f`, `2,5 gb em mb`. Funciona na pesquisa comum e com `@converter`; Enter copia o
+  número. Não converte moedas.
+- A lista de `@` tem grupos e aceita outras palavras: `@fotos` mostra `@imagens`.
+
+### Mudou
+
+- **Memória dos processos** sempre com o nome da medida: RSS, PSS ou USS. Vale a escolha feita no Pulse. Um valor que o
+  sistema não deixa ler aparece como indisponível, nunca como zero.
+- **Loja:** o Scout lê o catálogo da PStore por um contrato com versão, quando ela o oferecer. Com as versões atuais
+  da PStore, confere as tabelas antes de consultar. A barra diz se o catálogo está ausente, ocupado, danificado ou é de uma
+  versão desconhecida.
+
+### Depende dos outros aplicativos
+
+- Abrir o texto na linha encontrada (PText), o PDF na página (PPDF) e o contrato do catálogo (PStore) têm patches prontos
+  em `patches/`. Sem eles, o arquivo abre no início e a loja usa o formato atual.
+
+### Para quem escreve provedores e aplicativos
+
+- `docs/INTEGRATION-STANDARD.md` é o padrão para integrar um aplicativo. A classe `Integrations` confere as declarações.
+- Resultados podem ter `caption`, o nome do grupo.
+- O pacote passa a ter mais um plugin, `scout-content.so`, carregado só com `@conteudo`.
+
 ## 0.3.0 — 29/12/2026
 
 ### Novo

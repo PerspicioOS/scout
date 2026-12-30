@@ -4,13 +4,17 @@
 // O que é e o que não é um filtro, quais provedores cada um chama e o que a barra diz quando falta alguma coisa.
 #include "providers/applicationsprovider.h"
 #include "providers/calculatorprovider.h"
+#include "providers/contentprovider.h"
 #include "providers/filesprovider.h"
 #include "providers/filtersprovider.h"
 #include "providers/opener.h"
 #include "providers/placesprovider.h"
 #include "providers/processprovider.h"
+#include "providers/recentprovider.h"
 #include "providers/settingsprovider.h"
 #include "providers/storeprovider.h"
+#include "providers/unitsprovider.h"
+#include "providers/windowprovider.h"
 #include "search/filters.h"
 #include "search/searchengine.h"
 
@@ -27,6 +31,16 @@ public:
     bool hasMonitor() const override { return installed; }
     bool hasStore() const override { return installed; }
     bool installed = true;
+};
+
+class NoWindows : public WindowSource
+{
+public:
+    void start() override {}
+    void stop() override {}
+    State state() const override { return State::Stopped; }
+    QList<Window> windows() const override { return {}; }
+    bool activate(const QString &) override { return false; }
 };
 
 // Responde sempre, a todos os filtros, e lembra o que perguntaram
@@ -98,6 +112,14 @@ private slots:
         // Ainda escolhendo
         row("@lo", "@", "lo");
         row("@P", "@", "p");
+        row("@foto", "@", "foto");    // por outro nome
+        // Os da 0.4.0, com e sem acento
+        row("@conteúdo planejamento estratégico", "conteudo", "planejamento estratégico");
+        row("@janelas fine", "janelas", "fine");
+        row("@recentes", "recentes", "");
+        row("@Vídeos viagem", "videos", "viagem");
+        row("@código main", "codigo", "main");
+        row("@converter 10 km em m", "converter", "10 km em m");
         // Pesquisas comuns
         row("firefox", "", "firefox");
         row("maria@exemplo.org", "", "maria@exemplo.org");
@@ -125,7 +147,18 @@ private slots:
             QVERIFY(!ids.contains(filter.id));
             ids.insert(filter.id);
         }
-        QCOMPARE(ids.size(), 9);
+        QCOMPARE(ids.size(), 19);
+        // Os da 0.3.0 continuam
+        for (const char *id : {"apps", "arquivos", "pastas", "locais", "config", "loja", "processos", "terminal", "calc"})
+            QVERIFY(ids.contains(QString::fromLatin1(id)));
+        // Cada grupo é um trecho contínuo da lista, e a lista inteira cabe no limite
+        QStringList groups;
+        for (const Filters::Filter &filter : Filters::all()) {
+            if (groups.isEmpty() || groups.constLast() != filter.group)
+                groups.append(filter.group);
+        }
+        QCOMPARE(groups, (QStringList{u"Aplicativos e sistema"_s, u"Arquivos e documentos"_s, u"Produtividade"_s, u"Ferramentas"_s}));
+        QVERIFY(ids.size() <= SearchProvider::MaxFiltered);
         QVERIFY(!Filters::find(u"@"_s) && !Filters::find(QString()));
     }
 
@@ -139,7 +172,12 @@ private slots:
             all.push_back(std::make_unique<ApplicationsProvider>(&opener));
             all.push_back(std::make_unique<SettingsProvider>(&opener));
             all.push_back(std::make_unique<PlacesProvider>(&opener));
-            all.push_back(std::make_unique<FilesProvider>(&opener));
+            const auto files = std::make_shared<FileAccess>();
+            all.push_back(std::make_unique<FilesProvider>(&opener, files));
+            all.push_back(std::make_unique<ContentProvider>(&opener, files));
+            all.push_back(std::make_unique<RecentProvider>(&opener, files));
+            all.push_back(std::make_unique<UnitsProvider>(&opener));
+            all.push_back(std::make_unique<WindowProvider>(std::make_unique<NoWindows>()));
             all.push_back(std::make_unique<ProcessProvider>(&opener));
             all.push_back(std::make_unique<StoreProvider>(&opener));
             QStringList names;
@@ -149,7 +187,7 @@ private slots:
             }
             return names.join(u' ');
         };
-        QCOMPARE(who({}), u"calculator applications settings places files"_s);
+        QCOMPARE(who({}), u"calculator applications settings places files units"_s);
         QCOMPARE(who(u"apps"_s), u"applications"_s);
         QCOMPARE(who(u"arquivos"_s), u"files"_s);
         QCOMPARE(who(u"pastas"_s), u"files"_s);
@@ -160,9 +198,15 @@ private slots:
         QCOMPARE(who(u"terminal"_s), u"places files"_s);
         QCOMPARE(who(u"calc"_s), u"calculator"_s);
         QCOMPARE(who(u"@"_s), QString());
+        for (const char *type : {"pdf", "imagens", "videos", "musicas", "documentos", "codigo"})
+            QCOMPARE(who(QString::fromLatin1(type)), u"files"_s);
+        QCOMPARE(who(u"conteudo"_s), u"content"_s);
+        QCOMPARE(who(u"recentes"_s), u"recent"_s);
+        QCOMPARE(who(u"janelas"_s), u"windows"_s);
+        QCOMPARE(who(u"converter"_s), u"units"_s);
         // Sem os aplicativos, só as integrações com eles somem
         opener.installed = false;
-        QCOMPARE(who({}), u"calculator applications settings places files"_s);
+        QCOMPARE(who({}), u"calculator applications settings places files units"_s);
         for (const QString &filter : {u"config"_s, u"loja"_s, u"processos"_s, u"terminal"_s})
             QCOMPARE(who(filter), QString());
         QCOMPARE(who(u"locais"_s), u"places"_s);
@@ -173,15 +217,26 @@ private slots:
         FakeOpener opener;
         FiltersProvider provider(&opener);
         QList<SearchResult> results = ask(provider, u"@"_s);
-        QCOMPARE(results.size(), 9);
+        QCOMPARE(results.size(), 19);
+        QStringList captions;
+        for (const SearchResult &result : std::as_const(results)) {
+            if (!result.caption.isEmpty())
+                captions.append(result.caption);
+        }
+        QCOMPARE(captions.size(), 4);
+        QCOMPARE(results.constFirst().caption, captions.constFirst());
         QCOMPARE(results.constFirst().title, u"@apps"_s);
         QCOMPARE(results.constFirst().completion, u"@apps "_s);
         for (const SearchResult &result : std::as_const(results))
             QVERIFY(result.enabled && !result.subtitle.isEmpty() && !result.icon.isEmpty());
         results = ask(provider, u"@p"_s);
-        QCOMPARE(results.size(), 2);
-        QCOMPARE(results.at(0).title, u"@pastas"_s);
-        QCOMPARE(results.at(1).title, u"@processos"_s);
+        QCOMPARE(results.size(), 3);
+        QCOMPARE(results.at(0).title, u"@processos"_s);
+        QCOMPARE(results.at(1).title, u"@pastas"_s);
+        QCOMPARE(results.at(2).title, u"@pdf"_s);
+        results = ask(provider, u"@fotos"_s);
+        QCOMPARE(results.size(), 1);
+        QCOMPARE(results.at(0).completion, u"@imagens "_s);
         // O que falta digitar; não é uma ação
         results = ask(provider, u"@loja"_s);
         QCOMPARE(results.size(), 1);
@@ -199,7 +254,8 @@ private slots:
         QStringList titles;
         for (const SearchResult &result : ask(provider, u"@"_s))
             titles.append(result.title);
-        QCOMPARE(titles, (QStringList{u"@apps"_s, u"@arquivos"_s, u"@pastas"_s, u"@locais"_s, u"@calc"_s}));
+        QCOMPARE(titles, (QStringList{u"@apps"_s, u"@janelas"_s, u"@arquivos"_s, u"@pastas"_s, u"@locais"_s, u"@recentes"_s, u"@conteudo"_s, u"@documentos"_s,
+                                      u"@pdf"_s, u"@imagens"_s, u"@videos"_s, u"@musicas"_s, u"@calc"_s, u"@converter"_s, u"@codigo"_s}));
         for (const QString &typed : {u"@loja blender"_s, u"@processos x"_s, u"@terminal"_s, u"@config som"_s}) {
             const QList<SearchResult> results = ask(provider, typed);
             QCOMPARE(results.size(), 1);

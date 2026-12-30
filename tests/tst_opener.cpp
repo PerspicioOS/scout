@@ -3,6 +3,7 @@
 //
 // O que chega ao Fine, ao Vox, ao Pulse e à PStore: programas de mentira registram os argumentos. Também com versões
 // sem o recurso e sem os aplicativos.
+#include "providers/integrations.h"
 #include "providers/opener.h"
 
 #include <KService>
@@ -144,6 +145,52 @@ private slots:
         QTest::qWait(1600);
         KSycoca::self()->ensureCacheValid();
         QVERIFY(!opener.hasTerminal());
+    }
+
+    // O documento na página ou na linha, só no PPDF e no PText que declaram e são o programa padrão
+    void atThePlace()
+    {
+        for (const QString &name : {u"ppdf"_s, u"ptext"_s})
+            write(home + "/bin/"_L1 + name, "#!/bin/sh\n{ printf '%s %s\\n' " + name.toUtf8() + " \"$#\"; for a; do printf '[%s]\\n' \"$a\"; done; } >> \"$HOME/chamadas\"\n", true);
+        entry(u"ppdf"_s, "MimeType=application/pdf;\nX-Perspicio-OpenPage=true\n");
+        entry(u"ptext"_s, "MimeType=text/plain;\nX-Perspicio-OpenLine=true\n");
+        write(home + "/.config/mimeapps.list"_L1, "[Default Applications]\ninode/directory=fine.desktop\napplication/pdf=ppdf.desktop\ntext/plain=ptext.desktop\n");
+        QTest::qWait(1600);
+        KSycoca::self()->ensureCacheValid();
+        forget();
+        const QString pdf = home + u"/Relatório; $(x).pdf"_s, text = home + "/notas.txt"_L1;
+        write(pdf, "%PDF-1.4\n");
+        write(text, "nada\n");
+        Opener opener;
+        opener.openPathAt(pdf, 3, 0);
+        QTRY_COMPARE(calls(), (QStringList{u"ppdf 2"_s, u"[--page=3]"_s, u'[' + pdf + u']'}));
+        forget();
+        opener.openPathAt(text, 0, 12);
+        QTRY_COMPARE(calls(), (QStringList{u"ptext 2"_s, u"[--line=12]"_s, u'[' + text + u']'}));
+        forget();
+        // Versão antiga: só o documento
+        write(home + "/.local/share/applications/ppdf.desktop"_L1, "[Desktop Entry]\nType=Application\nName=ppdf\nMimeType=application/pdf;\nExec=" + QFile::encodeName(home) + "/bin/ppdf %f\n");
+        QTest::qWait(1600);
+        KSycoca::self()->ensureCacheValid();
+        opener.openPathAt(pdf, 3, 0);
+        QTRY_COMPARE(calls(), (QStringList{u"ppdf 1"_s, u'[' + pdf + u']'}));
+        forget();
+    }
+
+    // Uma leitura por aplicativo, refeita quando a instalação muda com o Scout aberto
+    void capabilitiesAreCached()
+    {
+        entries({}, {}, "X-Perspicio-ShowProcess=true\n", {});
+        Integrations apps;
+        QVERIFY(apps.can(u"pulse"_s, Integrations::ShowProcess) && !apps.can(u"pstore"_s, Integrations::ShowApp));
+        for (int i = 0; i < 50; ++i)
+            QVERIFY(apps.installed(u"pulse"_s) && apps.installed(u"pstore"_s));
+        QCOMPARE(apps.readings(), 2);
+        entries({}, "X-TerminalArgDir=; rm -rf\n", {}, "X-Perspicio-ShowApp=true\n");
+        QTRY_VERIFY(apps.can(u"pstore"_s, Integrations::ShowApp));
+        QVERIFY(!apps.can(u"pulse"_s, Integrations::ShowProcess));
+        QVERIFY(apps.installed(u"vox"_s) && apps.find(u"vox"_s).folderOption.isEmpty());
+        QVERIFY(!apps.installed(u"inexistente"_s));
     }
 
     void missingApplications()

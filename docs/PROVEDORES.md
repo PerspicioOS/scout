@@ -1,8 +1,8 @@
 # Provedores
 
 Um provedor é uma fonte de resultados. O mecanismo não conhece nenhum em particular: outro aplicativo entra com uma
-classe nova e uma linha de registro. O Scout 0.3.0 tem oito: calculadora, aplicativos, configurações, locais, arquivos,
-processos, loja e a lista de filtros. O exemplo abaixo é um modelo, não um recurso pronto.
+classe nova e uma linha de registro. O Scout 0.4.0 tem doze: calculadora, medidas, aplicativos, configurações, locais,
+arquivos, conteúdo, recentes, janelas, processos, loja e a lista de filtros. O exemplo abaixo é um modelo, não um recurso pronto.
 
 ## O contrato
 
@@ -15,6 +15,7 @@ A classe base é [`SearchProvider`](../src/search/searchprovider.h).
 | `minimumLength()` | caracteres necessários para começar |
 | `limit()` | máximo de resultados na lista, sem filtro (o total é 24) |
 | `serves(filtro)` | a quais filtros responde; o vazio é a pesquisa comum. O padrão é só ela |
+| `matchesTitle()` | `false` se a palavra não está no título, como em `@conteudo`: a cada tecla, a lista anterior não é mantida pelo título |
 | `browses()` | tem o que mostrar com o filtro sozinho, sem texto (como `@locais`) |
 | `search(query, ticket)` | pesquisa; responde com o sinal `found(ticket, resultados, terminou, parcial)` |
 | `cancel()` | a pesquisa em andamento perdeu a validade |
@@ -28,6 +29,7 @@ Além de título, subtítulo, ícone e pontos, um resultado pode ter:
 | Campo | Para quê |
 |---|---|
 | `hint` | ações disponíveis, mostradas à direita só na linha selecionada |
+| `caption` | o nome do grupo, à direita do título; use só na primeira linha dele |
 | `copy` | o que Ctrl+C copia |
 | `alternate` | tem uma segunda ação |
 | `terminal` | é uma pasta, ou está numa, onde o terminal pode abrir |
@@ -84,7 +86,7 @@ public:
 };
 ```
 
-**Um filtro novo** é uma linha em [`filters.cpp`](../src/search/filters.cpp) (nome, descrição, ícone e o que pedir) e o
+**Um filtro novo** é uma linha em [`filters.cpp`](../src/search/filters.cpp) (nome, descrição, ícone, o que pedir, grupo e outras palavras que o encontram) e o
 `serves()` do provedor. A lista de `@`, o preenchimento do campo e a ativação seletiva vêm de graça. Se ele depender de um
 aplicativo, acrescente o aviso em `FiltersProvider` e faça `serves()` responder não quando o aplicativo faltar.
 
@@ -99,6 +101,9 @@ Inclua o arquivo no alvo `scoutsearch` do `CMakeLists.txt` e um teste em `tests/
 
 Para abrir outro aplicativo com argumentos, acrescente um método ao `Opener`, como `openSettings()`: ele confere na
 entrada `.desktop` se o aplicativo aceita o pedido e o abre pelo KIO, sem interpretador de comandos. O passo a passo está em
-[INTEGRACOES.md](INTEGRACOES.md#o-padrão-para-integrar-um-aplicativo).
+[INTEGRATION-STANDARD.md](INTEGRATION-STANDARD.md).
 
-Se o provedor precisar de bibliotecas pesadas, faça como o Baloo e a loja: um plugin carregado na primeira pesquisa.
+Um provedor que pesquisa arquivos deve receber o `FileAccess` que os outros já usam: a linha de trabalho, as regras de pastas e o
+índice são um só. Para um **tipo de arquivo** novo, basta uma linha em [`filetypes.cpp`](../src/providers/filetypes.cpp).
+
+Se o provedor precisar de bibliotecas pesadas, faça como o Baloo, a loja e o conteúdo: um plugin carregado na primeira pesquisa.

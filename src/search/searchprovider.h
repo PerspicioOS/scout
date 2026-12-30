@@ -27,13 +27,14 @@ struct SearchResult {
     bool terminal = false;    // Ctrl+Shift+Enter chama activateTerminal()
     QString completion = {};  // em vez de abrir, Enter troca a pesquisa por este texto ("@loja ")
     bool enabled = true;      // falso = só informa (conta incompleta, divisão por zero): Enter não faz nada
+    QString caption = {};     // assunto da linha, discreto, ao lado do título ("Arquivos e documentos")
     bool firm = true;         // no topo, continua lá quando chegam os provedores demorados
 
     bool operator==(const SearchResult &o) const
     {
         return key == o.key && provider == o.provider && title == o.title && subtitle == o.subtitle
             && icon == o.icon && target == o.target && score == o.score && hint == o.hint && copy == o.copy
-            && alternate == o.alternate && terminal == o.terminal && completion == o.completion && enabled == o.enabled && firm == o.firm;
+            && alternate == o.alternate && terminal == o.terminal && completion == o.completion && caption == o.caption && enabled == o.enabled && firm == o.firm;
     }
 };
 
@@ -61,6 +62,9 @@ public:
     virtual bool serves(const QString &filter) const { return filter.isEmpty(); }
     // Com um filtro, responde antes de se digitar qualquer coisa ("@locais" mostra todos os locais)
     virtual bool browses() const { return false; }
+    // O que estava na lista continua nela, a cada tecla, enquanto o título combinar. Falso quando a resposta não está
+    // no título: o conteúdo de um documento.
+    virtual bool matchesTitle() const { return true; }
 
     virtual void search(const SearchQuery &query, quint64 ticket) = 0;
     // A pesquisa em andamento perdeu a validade

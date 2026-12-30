@@ -43,6 +43,10 @@ public:
                    FileKind kind = FileKind::Any);
     // Mais uma etapa da mesma pesquisa
     Outcome resume(const std::atomic_bool &cancelled, const Report &report);
+    // Lê sem procurar nada: para a pesquisa no conteúdo, que precisa da lista e não dos nomes
+    Outcome read(const std::atomic_bool &cancelled);
+    // Arquivos deste tipo entre os já lidos, dos mais próximos da pasta pessoal para os mais fundos
+    QStringList files(FileKind kind, int limit, bool *more);
     // A próxima pesquisa confere a data das pastas já lidas
     void verify();
 
@@ -115,5 +119,6 @@ private:
     QByteArray m_probe;
     int m_limit = 0;
     FileKind m_kind = FileKind::Any;
+    FileTypes m_types;
     std::vector<Hit> m_hits;
 };

@@ -32,7 +32,7 @@ static QString iconOf(const Filters::Filter &filter)
     if (QIcon::hasThemeIcon(filter.icon))
         return filter.icon;
     return filter.id == Filters::Files ? u"system-file-manager"_s
-        : filter.id == Filters::Calculator ? u"accessories-calculator"_s : u"system-search"_s;
+        : filter.id == Filters::Calculator || filter.id == Filters::Units ? u"accessories-calculator"_s : u"system-search"_s;
 }
 
 void FiltersProvider::search(const SearchQuery &query, quint64 ticket)
@@ -40,8 +40,9 @@ void FiltersProvider::search(const SearchQuery &query, quint64 ticket)
     QList<SearchResult> results;
     if (query.filter == Filters::Choosing) {
         const QList<Filters::Filter> &filters = Filters::all();
+        QString group;
         for (const Filters::Filter &filter : filters) {
-            if (!filter.id.startsWith(query.words.value(0)) || !missing(filter.id).isEmpty())
+            if (!Filters::suggests(filter, query.words.value(0)) || !missing(filter.id).isEmpty())
                 continue;
             SearchResult result;
             result.key = "filter:"_L1 + filter.id;
@@ -50,6 +51,9 @@ void FiltersProvider::search(const SearchQuery &query, quint64 ticket)
             result.icon = iconOf(filter);
             result.completion = u'@' + filter.id + u' ';
             result.score = 100 - int(results.size());
+            // O nome do grupo aparece uma vez, na primeira linha dele: sem títulos que aumentem a lista
+            if (filter.group != group)
+                result.caption = group = filter.group;
             results.append(result);
         }
     } else if (const Filters::Filter *filter = Filters::find(query.filter)) {

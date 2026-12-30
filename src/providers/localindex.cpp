@@ -347,13 +347,13 @@ void LocalIndex::match(qint32 index)
     if (m_probe.isEmpty())
         return;
     const Entry &entry = m_entries[index];
-    if (m_kind != FileKind::Any && entry.folder != (m_kind == FileKind::Folders))
+    if (m_kind != FileKind::Any && entry.folder != FileTypes::folders(m_kind))
         return;
     const char *folded = m_names.constData() + entry.folded;
     if (entry.dead || !std::strstr(folded, m_probe.constData()))    // descarta quase tudo sem converter o texto
         return;
     int points = Text::fileNameScore(m_words, QString::fromUtf8(folded));
-    if (points == 0)
+    if (points == 0 || !m_types.matches(m_kind, QString::fromUtf8(folded)))
         return;
     // Empate de nomes: pastas primeiro e o que está mais perto da pasta pessoal
     points = qMax(1, points - qMin(12, int(entry.depth) * 2) + (entry.folder ? 3 : 0));
@@ -415,6 +415,34 @@ LocalIndex::Outcome LocalIndex::search(const QStringList &words, int limit, cons
 LocalIndex::Outcome LocalIndex::resume(const std::atomic_bool &cancelled, const Report &report)
 {
     return step(cancelled, report);
+}
+
+LocalIndex::Outcome LocalIndex::read(const std::atomic_bool &cancelled)
+{
+    m_hits.clear();
+    m_probe.clear();
+    return step(cancelled, [](const QList<FileMatch> &, bool) {});
+}
+
+QStringList LocalIndex::files(FileKind kind, int limit, bool *more)
+{
+    // A leitura é em largura, então a ordem já é essa; as pastas padrão vêm antes das outras
+    QStringList paths;
+    *more = false;
+    for (const bool personal : {true, false}) {
+        for (qint32 i = 0; i < qint32(m_entries.size()); ++i) {
+            const Entry &entry = m_entries[i];
+            if (entry.dead || entry.folder || entry.personal != personal
+                || !m_types.matches(kind, QString::fromUtf8(m_names.constData() + entry.folded)))
+                continue;
+            if (paths.size() == limit) {
+                *more = true;
+                return paths;
+            }
+            paths.append(QFile::decodeName(pathOf(i)));
+        }
+    }
+    return paths;
 }
 
 LocalIndex::Outcome LocalIndex::step(const std::atomic_bool &cancelled, const Report &report)

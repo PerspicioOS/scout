@@ -20,6 +20,10 @@
       <li xml:lang="pt-BR">Contas enquanto se digita; Enter copia o resultado</li>
       <li>System settings, opened in PConfig</li>
       <li xml:lang="pt-BR">Configurações do sistema, abertas no PConfig</li>
+      <li>Optional @ filters: open windows, recent files, file types and text inside documents</li>
+      <li xml:lang="pt-BR">Filtros opcionais com @: janelas abertas, arquivos recentes, tipos de arquivo e texto dentro dos documentos</li>
+      <li>Unit conversion as you type</li>
+      <li xml:lang="pt-BR">Conversão de unidades enquanto se digita</li>
       <li>Opens everything with the default applications of the system</li>
       <li xml:lang="pt-BR">Abre tudo nos programas padrão do sistema</li>
       <li>Uses the Baloo index when it is enabled</li>
@@ -40,6 +44,12 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-12-30">
+      <description>
+        <p>Search inside documents, open windows, recent files, file type filters and unit conversion.</p>
+        <p xml:lang="pt-BR">Pesquisa dentro dos documentos, janelas abertas, arquivos recentes, filtros por tipo de arquivo e conversão de unidades.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-29">
       <description>
         <p>Optional @ filters, places, processes, PStore applications and folders opened in the terminal.</p>

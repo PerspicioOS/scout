@@ -13,6 +13,7 @@ Rectangle {
     required property string subtitle
     required property string iconName
     required property string hint
+    required property string caption
     property bool selected: false
     property string notice    // toma o lugar da dica
     signal clicked()
@@ -39,13 +40,28 @@ Rectangle {
         anchors { left: picture.right; leftMargin: 12; right: parent.right; rightMargin: 14
                   verticalCenter: parent.verticalCenter }
         spacing: 1
-        Text {
+        Item {
             width: parent.width
-            text: row.title
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            color: Theme.text
-            font.pixelSize: Theme.fontLarge
+            height: name.height
+            Text {
+                id: name
+                width: parent.width - (group.visible ? group.width + 12 : 0)
+                text: row.title
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                color: Theme.text
+                font.pixelSize: Theme.fontLarge
+            }
+            Text {
+                id: group
+                objectName: "caption"
+                anchors { right: parent.right; verticalCenter: name.verticalCenter }
+                visible: text !== ""
+                text: row.caption
+                textFormat: Text.PlainText
+                color: Theme.subtext
+                font.pixelSize: Theme.fontCaption
+            }
         }
         // A dica fica ao lado da informação complementar: o nome continua com a linha inteira
         Item {

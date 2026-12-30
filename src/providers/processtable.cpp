@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Perspicio OS
 #include "providers/processtable.h"
 
+#include "providers/configvalue.h"
 #include "search/text.h"
 
 #include <QElapsedTimer>
@@ -134,7 +135,7 @@ QList<ProcessTable::Process> ProcessTable::find(const QStringList &words, int li
         process.pid = pid;
         process.start = stat.start;
         process.ticks = stat.ticks;
-        process.memory = stat.pages * page;
+        process.memory = stat.pages > 0 ? stat.pages * page : -1;
         process.name = QString::fromUtf8(stat.name);
         if (stat.name.size() == NameLimit) {
             // O resto do nome vem do programa, quando o kernel deixa ver e o começo é o mesmo
@@ -171,6 +172,40 @@ QList<ProcessTable::Process> ProcessTable::find(const QStringList &words, int li
     return found;
 }
 
+ProcessTable::Metric ProcessTable::preferredMetric()
+{
+    const QByteArray chosen = configValue(u"Perspicio/Pulse.conf"_s, "processes", "memory");
+    return chosen == "pss" ? Metric::Pss : chosen == "uss" ? Metric::Uss : Metric::Rss;
+}
+
+void ProcessTable::refine(QList<Process> *processes, Metric metric, const std::atomic_bool &cancelled) const
+{
+    if (metric == Metric::Rss)
+        return;
+    QElapsedTimer clock;
+    clock.start();
+    for (Process &process : *processes) {
+        if (cancelled || clock.hasExpired(MaxRefining))
+            return;
+        qint64 kilobytes = -1;
+        const QByteArrayList lines = read(process.pid, "smaps_rollup").split('\n');
+        for (const QByteArray &line : lines) {
+            const bool counts = metric == Metric::Pss ? line.startsWith("Pss:")
+                                                      : line.startsWith("Private_Clean:") || line.startsWith("Private_Dirty:");
+            if (!counts)
+                continue;
+            bool ok = false;
+            const qint64 value = line.sliced(line.indexOf(':') + 1).simplified().split(' ').constFirst().toLongLong(&ok);
+            if (ok)
+                kilobytes = qMax<qint64>(0, kilobytes) + value;
+        }
+        if (kilobytes > 0) {
+            process.memory = kilobytes * 1024;
+            process.metric = metric;
+        }
+    }
+}
+
 void ProcessTable::measure(QList<Process> *processes, qint64 elapsedMs) const
 {
     const double total = double(elapsedMs) / 1000 * double(::sysconf(_SC_CLK_TCK)) * double(qMax(1L, ::sysconf(_SC_NPROCESSORS_ONLN)));
@@ -182,7 +217,8 @@ void ProcessTable::measure(QList<Process> *processes, qint64 elapsedMs) const
             continue;
         if (total > 0 && stat.ticks >= process.ticks)
             process.cpu = qMin(100.0, 100.0 * double(stat.ticks - process.ticks) / total);
-        process.memory = stat.pages * page;
+        if (process.metric == Metric::Rss)
+            process.memory = stat.pages > 0 ? stat.pages * page : -1;
         running.append(process);
     }
     *processes = running;

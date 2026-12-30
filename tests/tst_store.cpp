@@ -156,19 +156,75 @@ private slots:
         QCOMPARE(find(u"blender"_s, &matches), State::Missing);    // vazio: a PStore ainda está criando
         broken.write(QByteArray(8192, 'x'));
         broken.flush();
-        QCOMPARE(find(u"blender"_s, &matches), State::Unusable);
+        QCOMPARE(find(u"blender"_s, &matches), State::Damaged);
         broken.remove();
         // Uma versão futura com outras tabelas
         sqlite3 *db = nullptr;
         sqlite3_open(QFile::encodeName(file()).constData(), &db);
         run(db, "CREATE TABLE aplicativos(id INTEGER)");
         sqlite3_close(db);
-        QCOMPARE(find(u"blender"_s, &matches), State::Unusable);
+        QCOMPARE(find(u"blender"_s, &matches), State::Incompatible);
         // Consertado, volta a valer sem reiniciar
         create(file());
         QCOMPARE(find(u"blender"_s, &matches), State::Ready);
         QFile::remove(file());
         QCOMPARE(find(u"blender"_s, &matches), State::Missing);
+    }
+
+    // O contrato: só a visão e a tabela search. As tabelas internas têm outros nomes de propósito.
+    void contract()
+    {
+        sqlite3 *db = nullptr;
+        sqlite3_open(QFile::encodeName(file()).constData(), &db);
+        run(db, R"(CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO meta VALUES('api','1');
+CREATE TABLE interno(n INTEGER PRIMARY KEY, chave TEXT, nome TEXT, texto TEXT, tem INTEGER);
+CREATE VIEW api1_apps AS SELECT n AS id, chave AS key, nome AS name, texto AS summary, '' AS icon, chave AS package, 'deb,flatpak' AS formats, tem AS installed FROM interno;
+CREATE VIRTUAL TABLE search USING fts5(name, alt, keywords, summary, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3 4');
+INSERT INTO interno VALUES(1,'gimp','Editor de imagem','Do GNU',1),(2,'outro','Gimp auxiliar','x',0);
+INSERT INTO search(rowid,name,alt,keywords,summary) VALUES(1,'Editor de imagem','gimp','',''),(2,'Gimp auxiliar','','','');)");
+        QList<StoreMatch> matches;
+        QCOMPARE(find(u"gimp"_s, &matches), State::Ready);
+        QCOMPARE(keys(matches), (QStringList{u"gimp"_s, u"outro"_s}));    // o pacote com esse nome vem antes
+        QVERIFY(matches.at(0).installed && !matches.at(1).installed);
+        QCOMPARE(matches.at(0).formats, (QStringList{u"deb"_s, u"flatpak"_s}));
+        QVERIFY(backend->updated() > 1700000000);
+        // Um contrato futuro não é adivinhado
+        backend->close();
+        run(db, "UPDATE meta SET value='2'");
+        QCOMPARE(find(u"gimp"_s, &matches), State::Incompatible);
+        QVERIFY(matches.isEmpty());
+        // Diz que segue o contrato, mas não segue
+        run(db, "UPDATE meta SET value='1'; DROP VIEW api1_apps");
+        QCOMPARE(find(u"gimp"_s, &matches), State::Incompatible);
+        sqlite3_close(db);
+    }
+
+    // Sem o contrato, uma coluna que mudou é percebida antes da consulta
+    void changedLegacySchema()
+    {
+        create(file());
+        sqlite3 *db = nullptr;
+        sqlite3_open(QFile::encodeName(file()).constData(), &db);
+        run(db, "ALTER TABLE offers RENAME COLUMN format TO formato");
+        sqlite3_close(db);
+        QList<StoreMatch> matches;
+        QCOMPARE(find(u"blender"_s, &matches), State::Incompatible);
+    }
+
+    void damagedInTheMiddle()
+    {
+        create(file());
+        QFile broken(file());
+        QVERIFY(broken.open(QIODevice::ReadWrite));
+        QVERIFY(broken.size() > 12288);
+        broken.seek(4096);
+        broken.write(QByteArray(int(broken.size() - 4096), char(0xa5)));
+        broken.close();
+        QList<StoreMatch> matches;
+        const State state = find(u"blender"_s, &matches);
+        QVERIFY2(state == State::Damaged || state == State::Incompatible, qPrintable(QString::number(int(state))));
+        QVERIFY(matches.isEmpty());
     }
 
     void replacedWhileOpen()
@@ -248,6 +304,15 @@ private slots:
         QTest::qWait(100);
         QCOMPARE(found.count(), 1);
         QCOMPARE(found.at(0).at(0).toULongLong(), 59ull);
+
+        // Um catálogo esquecido continua servindo, com um aviso no fim
+        QFile old(catalog);
+        QVERIFY(old.open(QIODevice::ReadWrite));
+        QVERIFY(old.setFileTime(QDateTime::currentDateTime().addDays(-40), QFileDevice::FileModificationTime));
+        old.close();
+        results = ask(u"blender"_s);
+        QCOMPARE(results.size(), 3);
+        QVERIFY(results.constLast().subtitle.contains(u"30 dias"_s) && results.constLast().score < results.at(1).score);
 
         // Sem catálogo e sem plugin: a barra explica e oferece abrir a PStore
         QFile::remove(catalog);

@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Perspicio OS
 #pragma once
 
+#include "providers/filetypes.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -9,8 +11,6 @@
 
 #include <atomic>
 #include <functional>
-
-enum class FileKind { Any, Files, Folders };
 
 struct FileMatch {
     QString path;
@@ -32,7 +32,12 @@ public:
     // Caminhos candidatos, dos mais recentes para os mais antigos, sem ordem de relevância
     virtual QStringList candidates(const QStringList &words, int limit, FileKind kind,
                                    const std::atomic_bool &cancelled) = 0;
+
+    // O índice também tem o texto dos documentos?
+    virtual bool readsContent() { return false; }
+    // Documentos com todas as palavras no conteúdo. O nome do arquivo não conta.
+    virtual QStringList containing(const QStringList &, int, const std::atomic_bool &) { return {}; }
 };
 
-#define ScoutFileBackend_iid "org.perspicioos.Scout.FileBackend/3"
+#define ScoutFileBackend_iid "org.perspicioos.Scout.FileBackend/4"
 Q_DECLARE_INTERFACE(FileBackend, ScoutFileBackend_iid)

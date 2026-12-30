@@ -4,16 +4,24 @@
 
 #include <QObject>
 
+#include <memory>
+
+class Integrations;
+
 // Abre aplicativos, arquivos e pastas pelo KIO, com as associações padrão do sistema.
 class Opener : public QObject
 {
     Q_OBJECT
 public:
-    using QObject::QObject;
+    explicit Opener(QObject *parent = nullptr);
+    ~Opener() override;
 
     virtual void openApplication(const QString &desktopId);
     // Pastas usam o programa associado a inode/directory: o Fine, quando ele é o padrão
     virtual void openPath(const QString &path);
+    // O documento já na página ou na linha encontrada, quando o programa padrão dele é o PPDF ou o PText e declara que
+    // aceita (X-Perspicio-OpenPage, X-Perspicio-OpenLine); senão, como openPath
+    virtual void openPathAt(const QString &path, int page, int line);
     // A pasta onde o item está, com ele selecionado quando o Fine é o padrão e declara X-Perspicio-SelectFile=true
     virtual void revealPath(const QString &path);
     virtual void copy(const QString &text);
@@ -49,5 +57,8 @@ signals:
     void failed(const QString &title, const QString &reason);
 
 private:
+    Integrations &apps() const;
     void run(const QString &desktopName, const QStringList &arguments);
+
+    mutable std::unique_ptr<Integrations> m_apps;
 };

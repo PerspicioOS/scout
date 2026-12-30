@@ -149,8 +149,9 @@ PathRules::PathRules(const Setup &setup)
 
     QStringList include;
     QStringList exclude;
-    for (const QByteArray &config : setup.configs)
-        read(config, &include, &exclude);
+    // Do sistema para o usuário: numa chave de valor único, vale a dele
+    for (auto config = setup.configs.crbegin(); config != setup.configs.crend(); ++config)
+        read(*config, &include, &exclude);
 
     // Em caso de empate no caminho, vale a posição maior
     for (const QString &path : setup.technical) {
@@ -212,22 +213,25 @@ PathRules::PathRules(const Setup &setup)
 
 void PathRules::read(const QByteArray &config, QStringList *include, QStringList *exclude)
 {
-    bool files = false;
+    QString section;
     const QByteArrayList lines = config.split('\n');
     for (const QByteArray &raw : lines) {
         const QString line = QString::fromUtf8(raw).trimmed();
         if (line.isEmpty() || line.startsWith(u'#') || line.startsWith(u';'))
             continue;
         if (line.startsWith(u'[')) {
-            files = line == "[Files]"_L1;
+            section = line;
             continue;
         }
         const QString key = line.section(u'=', 0, 0).trimmed();
         const QString value = line.section(u'=', 1).trimmed();
+        const bool files = section == "[Files]"_L1;
         if (files && key == "Include"_L1 && !value.isEmpty())
             include->append(value);
         else if (files && key == "Exclude"_L1 && !value.isEmpty())
             exclude->append(value);
+        else if (section == "[Content]"_L1 && key == "ReadTextFiles"_L1 && (value == "true"_L1 || value == "false"_L1))
+            m_readsTextFiles = value == "true"_L1;
         else
             qWarning("scout.conf: linha ignorada: %s", qPrintable(line));
     }

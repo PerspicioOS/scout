@@ -2,7 +2,10 @@
 // Copyright (c) 2026 Perspicio OS
 //
 // Leitura do catálogo da PStore: ~/.cache/Perspicio/PStore/catalog.db, um SQLite com pesquisa de texto (FTS5) que
-// a PStore gera do AppStream. Mesmas tabelas e mesma ordem da pesquisa dela (src/core/catalog.cpp da PStore 0.1.8).
+// a PStore gera do AppStream.
+//
+// Com o contrato público (chave "api" em meta), só a visão api1_apps e a tabela search são consultadas: a PStore pode mudar
+// o resto. Sem ele, valem as tabelas internas da PStore 0.1.x, conferidas antes. Veja docs/INTEGRATION-STANDARD.md.
 #include "providers/storebackend.h"
 
 #include <QFile>
@@ -16,8 +19,15 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-// Aplicativos com pelo menos uma oferta. O nome igual e o que começa igual vêm antes da relevância do texto.
-constexpr const char *Query =
+constexpr const char *Contract =
+    "SELECT v.key, v.name, v.summary, v.icon, v.formats, v.installed"
+    " FROM search JOIN api1_apps v ON v.id=search.rowid WHERE search MATCH ?1"
+    " ORDER BY CASE WHEN v.name = ?2 COLLATE NOCASE OR v.package=?3 THEN 0"
+    " WHEN substr(v.name,1,?4) = ?2 COLLATE NOCASE THEN 1 ELSE 2 END,"
+    " bm25(search, 10.0, 6.0, 3.0, 1.0), v.name COLLATE NOCASE LIMIT ?5";
+
+// Tabelas internas da PStore até a 0.1.9. Aplicativos com pelo menos uma oferta. O nome igual e o que começa igual vêm antes da relevância do texto.
+constexpr const char *Legacy =
     "SELECT a.key, a.name, a.summary, a.icon,"
     " (SELECT group_concat(DISTINCT format) FROM (SELECT format FROM offers WHERE app=a.id ORDER BY format)),"
     " EXISTS(SELECT 1 FROM offers o JOIN installed i ON i.format=o.format AND i.ref=o.ref AND i.scope=o.scope WHERE o.app=a.id)"
@@ -26,6 +36,11 @@ constexpr const char *Query =
     " WHEN EXISTS(SELECT 1 FROM offers WHERE app=a.id AND format='deb' AND ref=?3) THEN 0"
     " WHEN substr(a.name,1,?4) = ?2 COLLATE NOCASE THEN 1 ELSE 2 END,"
     " bm25(search, 10.0, 6.0, 3.0, 1.0), a.name COLLATE NOCASE LIMIT ?5";
+
+// O que a consulta antiga usa, tabela por tabela
+constexpr const char *LegacyColumns[][2] = {
+    {"apps", "id,key,name,summary,icon"}, {"offers", "app,format,ref,scope"}, {"installed", "format,ref,scope"},
+};
 
 QString column(sqlite3_stmt *statement, int index)
 {
@@ -102,8 +117,10 @@ public:
         if (code == SQLITE_INTERRUPT)
             return State::Cancelled;
         close();
-        return code == SQLITE_BUSY || code == SQLITE_LOCKED ? State::Busy : State::Unusable;
+        return stateOf(code);
     }
+
+    qint64 updated() const override { return m_modified; }
 
     void close() override
     {
@@ -114,6 +131,61 @@ public:
     }
 
 private:
+    // Tabela ou coluna que falta é SQLITE_ERROR: o arquivo está bom, o formato é que é outro
+    static State stateOf(int code)
+    {
+        switch (code & 0xff) {
+        case SQLITE_BUSY:
+        case SQLITE_LOCKED: return State::Busy;
+        case SQLITE_ERROR:
+        case SQLITE_SCHEMA: return State::Incompatible;
+        default: return State::Damaged;
+        }
+    }
+
+    // O primeiro valor de uma consulta pequena, sem dados de fora
+    int single(const char *query, QByteArray *value) const
+    {
+        sqlite3_stmt *statement = nullptr;
+        int code = sqlite3_prepare_v2(m_db, query, -1, &statement, nullptr);
+        if (code == SQLITE_OK) {
+            code = sqlite3_step(statement);
+            if (code == SQLITE_ROW)
+                *value = column(statement, 0).toUtf8();
+        }
+        sqlite3_finalize(statement);
+        return code == SQLITE_ROW || code == SQLITE_DONE ? SQLITE_OK : code;
+    }
+
+    // Confere o formato antes de consultar qualquer coisa
+    State choose(const char **query) const
+    {
+        QByteArray api;
+        const int code = single("SELECT value FROM meta WHERE key='api'", &api);
+        if (code != SQLITE_OK)
+            return stateOf(code);
+        if (api == "1") {
+            *query = Contract;
+            return State::Ready;
+        }
+        if (!api.isEmpty())
+            return State::Incompatible;
+        for (const auto &[table, columns] : LegacyColumns) {
+            QByteArray found;
+            const QByteArray list = QByteArray("SELECT group_concat(name) FROM pragma_table_info('") + table + "')";
+            if (const int failure = single(list.constData(), &found); failure != SQLITE_OK)
+                return stateOf(failure);
+            const QByteArrayList present = found.split(',');
+            const QByteArrayList needed = QByteArray(columns).split(',');
+            for (const QByteArray &name : needed) {
+                if (!present.contains(name))
+                    return State::Incompatible;
+            }
+        }
+        *query = Legacy;
+        return State::Ready;
+    }
+
     State open(const QString &file)
     {
         struct stat info {};
@@ -123,24 +195,31 @@ private:
             return State::Missing;
         }
         // A PStore troca o arquivo inteiro quando refaz o catálogo: o aberto seria o antigo
+        m_modified = info.st_mtim.tv_sec;
         if (m_db && m_path == path && m_device == info.st_dev && m_inode == info.st_ino)
             return State::Ready;
         close();
         // Só leitura, e "mode=ro" nunca cria um arquivo
         const QByteArray address = "file:" + QUrl::toPercentEncoding(QFile::decodeName(path), "/") + "?mode=ro";
-        if (sqlite3_open_v2(address.constData(), &m_db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nullptr) != SQLITE_OK) {
+        int code = sqlite3_open_v2(address.constData(), &m_db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nullptr);
+        if (code != SQLITE_OK) {
             close();
-            return State::Unusable;
+            return stateOf(code);
         }
         sqlite3_busy_timeout(m_db, 150);
         sqlite3_db_config(m_db, SQLITE_DBCONFIG_DEFENSIVE, 1, nullptr);
         sqlite3_db_config(m_db, SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0, nullptr);
         sqlite3_exec(m_db, "PRAGMA query_only=1; PRAGMA cache_size=-512; PRAGMA mmap_size=0", nullptr, nullptr, nullptr);
-        // Preparar a consulta confere, de uma vez, que as tabelas e colunas são as conhecidas
-        const int code = sqlite3_prepare_v2(m_db, Query, -1, &m_statement, nullptr);
+        const char *query = nullptr;
+        const State state = choose(&query);
+        if (state != State::Ready) {
+            close();
+            return state;
+        }
+        code = sqlite3_prepare_v2(m_db, query, -1, &m_statement, nullptr);
         if (code != SQLITE_OK) {
             close();
-            return code == SQLITE_BUSY || code == SQLITE_LOCKED ? State::Busy : State::Unusable;
+            return stateOf(code);
         }
         m_path = path;
         m_device = info.st_dev;
@@ -153,6 +232,7 @@ private:
     QByteArray m_path;
     dev_t m_device = 0;
     ino_t m_inode = 0;
+    qint64 m_modified = 0;
 };
 
 #include "storecatalog.moc"
