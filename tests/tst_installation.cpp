@@ -16,6 +16,7 @@ class TestInstallation : public QObject
 
     std::unique_ptr<QTemporaryDir> folder;
     QString program;
+    QFile running;    // o processo aberto segura o próprio arquivo, e o disco não reaproveita o número (inode) dele
 
     void write(const QString &path, int code)
     {
@@ -36,6 +37,9 @@ private slots:
         folder = std::make_unique<QTemporaryDir>();
         program = folder->filePath(u"scout"_s);
         write(program, 0);
+        running.close();
+        running.setFileName(program);
+        QVERIFY(running.open(QIODevice::ReadOnly));
     }
 
     void removed()
