@@ -121,8 +121,8 @@ private slots:
         add(home + "/.oculto/projeto.txt"_L1, 1);
         add(home + "/Documentos/apagado projeto.txt"_L1, 1, false);
         add(u"/etc/hostname"_s, 1, false);    // fora das pastas autorizadas
-        add(home + "/Documentos/sem permissão projeto.txt"_L1, 1);
-        QFile::setPermissions(home + "/Documentos/sem permissão projeto.txt"_L1, {});
+        add(home + u"/Documentos/sem permissão projeto.txt"_s, 1);
+        QFile::setPermissions(home + u"/Documentos/sem permissão projeto.txt"_s, {});
         content += bookmark(url(home + "/Documentos"_L1), now);    // pastas não são arquivos
         const QString record = RecentFiles::file();
         write(record, xbel(content));
