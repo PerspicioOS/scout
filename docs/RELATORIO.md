@@ -32,7 +32,9 @@ passa para a versão nova.
 
 ## Testes
 
-- **`ctest`: 15 de 15**, na construção do pacote, sem avisos do compilador.
+- **`ctest`: 15 de 15**, na construção do pacote, sem avisos do compilador. No GitHub Actions, 14 passam e o de ciclo de
+  vida é pulado, porque lá a construção roda como administrador. A primeira construção lá achou uma falha no teste de
+  atualização: o disco reaproveitava o número do arquivo apagado. O teste foi corrigido; o Scout não mudou.
 - **AddressSanitizer e UBSan: 12 de 12** (todos menos arquivos, ciclo de vida e verificação estática). O LeakSanitizer
   aponta vazamentos do Qt, do KDE e do fontconfig, que foram suprimidos. No teste de aplicativos, conferido com as
   pilhas completas, nenhum passa pelo código do Scout.
